@@ -67,6 +67,11 @@ for k, (x, y, w, h) in rects.items():
     atlas[y:y + h, x:x + w] = fin[k][0]; natlas[y:y + h, x:x + w] = fin[k][1]
     meta.setdefault(k[0], {}).setdefault(k[1], {})[k[2]] = [int(x), int(y), int(w), int(h), round(float(fin[k][2]), 2), round(float(fin[k][3]), 2)]
 NAME = sys.argv[4] if len(sys.argv) > 4 else 'goldie_body'
-Image.fromarray(atlas.astype(np.uint8)).save(f'{OUT}/{NAME}.png'); Image.fromarray(natlas.astype(np.uint8)).save(f'{OUT}/{NAME}_n.png')
+def save_indexed(a, path):  # the colour sheet has under 256 colours: an exact palette PNG is the same pixels at ~40% the size
+    cols, idx = np.unique(a.reshape(-1, 4), axis=0, return_inverse=True)
+    if len(cols) > 256: Image.fromarray(a).save(path); return
+    im = Image.fromarray(idx.reshape(a.shape[:2]).astype(np.uint8), 'P'); im.putpalette(cols[:, :3].ravel().tolist())
+    im.save(path, optimize=True, transparency=bytes(cols[:, 3].tolist()))
+save_indexed(atlas.astype(np.uint8), f'{OUT}/{NAME}.png'); Image.fromarray(natlas.astype(np.uint8)).save(f'{OUT}/{NAME}_n.png')
 json.dump({'pxPerM': 64, 'size': [W, H], 'frames': meta}, open(f'{OUT}/{NAME}.json', 'w'))
 print('atlas', W, H, 'frames', len(rects))
