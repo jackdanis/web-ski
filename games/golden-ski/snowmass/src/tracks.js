@@ -22,7 +22,7 @@ const pts = [];
 let skied = 0, origin = null, painted = 0;
 
 export function recordTrack() {
-  const on = sk.grounded && !sk.crashed && sk.vel.lengthSq() > 1;
+  const on = sk.mode === 'ski' && sk.grounded && !sk.crashed && sk.vel.lengthSq() > 1;   // skis only
   const last = pts[pts.length - 1];
   if (!on) { if (last) last.cut = true; return; }
   const x = sk.pos.x, z = sk.pos.z;

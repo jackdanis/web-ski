@@ -9,12 +9,22 @@ import { RIDES, RING_R, carrierAt, ride } from './ride.js';
 import { dropJump, endHockeyStop, readInput } from './input.js';
 import { placeSkier, sk, skiStep } from './skier.js';
 import { bail, bailStep, ensureTreesNear, solidCollide, treeCollide } from './collide.js';
+import { footStep } from './foot.js';
 
 export let trips = 0;
 let backT = 0;                 // s into a fade (the trip back up, or getting off a lift)
 const FADE = 0.45;             // s for a fade
-// How she moves, by sk.mode: each mode owns its step. Only skiing exists so far.
-const MODES = { ski: skiStep };
+// How she moves, by sk.mode: each mode owns its step.
+const MODES = { ski: skiStep, foot: footStep };
+
+// E (or the phone button): skis off or on, anywhere on the snow. A hard cut for now (Jack: the transition comes later).
+export function toggleSkis() {
+  if (state.phase !== 'skiing' || sk.crashed || !sk.grounded || sk.grind) return;
+  const foot = sk.mode === 'ski';
+  sk.mode = foot ? 'foot' : 'ski';
+  Object.assign(sk, { steer: 0, flipIn: 0, charge: 0, poleP: -1, poleQ: false, skid: 0, tuck: false, brake: false, pole: false, edge: 0, edgeA: 0, lean: 0, spin: 0, gait: null, slideV: 0, stopT: 0 });
+  endHockeyStop();
+}
 
 export function toSummit(at = META.start) {
   state.phase = 'ready';
@@ -103,15 +113,17 @@ export function step() {
   sk.prev.copy(sk.pos);
   sk.prevHeading = sk.heading;
   if (state.phase === 'ready') return;
-  sk.steer = ctl.steer;
-  sk.flipIn = ctl.flip;
-  sk.tuck = ctl.tuck;
-  sk.brake = ctl.brake;
-  sk.pole = ctl.pole && !sk.brake;
-  // holding Space loads an ollie (she sinks, tucked); letting go pops it, on the ground or a rail
-  if (ctl.jumpHeld && sk.grounded && !sk.crashed) { sk.charge += dt; sk.tuck = true; }
-  else if (!ctl.jump) sk.charge = 0;
-  ctl.jump = ctl.jump && sk.grounded && !sk.crashed;
+  if (sk.mode === 'ski') {
+    sk.steer = ctl.steer;
+    sk.flipIn = ctl.flip;
+    sk.tuck = ctl.tuck;
+    sk.brake = ctl.brake;
+    sk.pole = ctl.pole && !sk.brake;
+    // holding Space loads an ollie (she sinks, tucked); letting go pops it, on the ground or a rail
+    if (ctl.jumpHeld && sk.grounded && !sk.crashed) { sk.charge += dt; sk.tuck = true; }
+    else if (!ctl.jump) sk.charge = 0;
+    ctl.jump = ctl.jump && sk.grounded && !sk.crashed;
+  }
 
   let feet = sk.pos.y;         // box tops below her feet are ground
   if (sk.crashed) bailStep(dt);
@@ -127,7 +139,7 @@ export function step() {
   // FreePlay never dead-ends: stalled on flat ground or off the map edge, you go back to the summit.
   // Stopped on a slope never counts: you can point downhill and go.
   const under = sample(sk.pos.x, sk.pos.z, undefined, feet);
-  if (!sk.crashed && sk.grounded && sk.vel.length() < 1.5 && Math.hypot(under.gx, under.gz) < FLAT && !sk.pole && sk.poleP < 0) sk.stopT += dt;
+  if (sk.mode === 'ski' && !sk.crashed && sk.grounded && sk.vel.length() < 1.5 && Math.hypot(under.gx, under.gz) < FLAT && !sk.pole && sk.poleP < 0) sk.stopT += dt;
   else sk.stopT = 0;
   if (sk.stopT > STOP_TIME || offMap(sk.pos.x, sk.pos.z)) sendBack();
   // into a lift's ring: ride it up

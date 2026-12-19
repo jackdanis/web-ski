@@ -104,6 +104,28 @@ export const GRIND = {
   CD: 0.3,                      // s before she can lock on again after leaving
   RISE_V: 0.5,                  // m/s: still climbing faster than this in the air, she can't lock on yet
 };
+// ---------- On foot (Jack 2026-12-19: feels like BOTW) ----------
+// The stick (or drag) picks the gait: a light push walks, more runs, full sprints; keys run, Shift sprints, Ctrl walks.
+// No stamina. Turns are snappy; reversing past SKID_ANGLE at speed skids to a stop first, then turns. Numbers marked
+// BOTW are from Link's player params (Player_Link.gparamlist); his walk and run speeds come from his animations instead.
+export const FOOT = {
+  GAITS: {                      // m/s, and m per full stride (two steps), which sets how fast the legs cycle
+    walk: { V: 1.6, STRIDE: 1.5 },
+    run: { V: 4.2, STRIDE: 2.7 },
+    sprint: { V: 6.3, STRIDE: 3.5 },
+  },
+  STICK_RUN: 0.45, STICK_SPRINT: 0.9,   // drag past these shares of a full drag runs, then sprints
+  ACCEL: 14,                    // m/s per s up to the gait's speed...
+  DECEL: 20,                    // ...and down to it, or to a stop
+  TURN: 11,                     // rad/s she turns toward the stick (about 630 degrees a second)
+  SKID_ANGLE: 120,              // degrees: reversing more than this skids first (BOTW TurnEnableDirSub)
+  SKID_V: 3,                    // m/s: slower than this she just turns round
+  SKID_DECEL: 16,               // m/s per s while skidding
+  UPHILL: 0.9,                  // share of speed lost per unit of slope rise along her way (sine of the climb)
+  CLIMB_MAX: 50,                // degrees: steeper snow than this she can't stand on and slides down (BOTW ClimbEnableAngle)
+  SLIDE: 6,                     // m/s per s she slides down snow that steep
+  STEP_DOWN: 0.6,               // m the snow may drop away in one step and she still keeps her feet on it; more, she falls
+};
 export const physics = { crashes: false, shapes: false, world: false };
 // ---------- Collision shapes and bails ----------
 // Goldie is a capsule (hits walls and boxes) on a thin ski plate (meets the snow). A square hit, a sideways landing

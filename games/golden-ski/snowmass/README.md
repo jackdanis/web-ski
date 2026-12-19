@@ -6,6 +6,9 @@ Sunnyside. What's in the game and what comes next is in the
 [Golden Ski plan](https://claude.ai/artifact/QNT5jc4pSLqKkMy6pGxaAm).
 
 - Controls: arrows or WASD steer, Up/W poles, Down/S brakes, Shift tucks, hold Space to load an ollie.
+- On foot: E (or the Skis off button on a phone) takes the skis off and puts them back on. Arrows or WASD run the way the
+  camera looks, Shift sprints, Ctrl walks; drag the mouse to turn the camera. Phone: drag on the left is the stick (short
+  walks, longer runs, full sprints), drag on the right turns the camera.
   On phones, drag to steer, swipe down to pole, swipe up to brake. M or a two-finger tap opens the map.
 - Tab menu (three-finger tap on phones), for testing: Freecam, Crashes (off by default), collision shapes, Sound, speed
   readout (mph and frame rate), perf stats, pixel look, detailed runs (2 m), Noon / Golden hour / Night / Storm, and
@@ -36,6 +39,7 @@ No build step: `index.html` loads `src/main.js` as a module and three.js comes f
 | `src/tracks.js` | Her ski tracks: grooves painted around her, shaded by Snowlight |
 | `src/snow.js` | Each run's snow: real moguls on Long Shot and Timberline, chopped snow on The Edge, Slot and Campground |
 | `src/skier.js` | Goldie's movement on skis: carving, poling, ollies, the air, landing, rails (`sk`) |
+| `src/foot.js` | Goldie on foot: walk, run, sprint, skid turns, slopes (`sk.mode` 'foot') |
 | `src/collide.js` | Trunks, walls and boxes, and the bail tumble |
 | `src/input.js` | Keyboard and touch, read once per physics step into one snapshot |
 | `src/debug.js` | Tab menu, freecam, speed readout |

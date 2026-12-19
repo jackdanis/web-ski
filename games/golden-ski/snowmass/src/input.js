@@ -5,12 +5,16 @@
 // Each press of Up (or swipe down) is one push; holding it keeps poling.
 // Touch: drag to steer, rest to tuck, swipe down to pole, swipe up to brake, tap to jump. The newest finger steers;
 // in the air, dragging it up or down flips her.
+// On foot (E or the phone button takes the skis off and puts them back on): arrows or WASD move her the way the camera
+// looks, running; Shift sprints, Ctrl walks. Touch: drag on the left of the screen is the stick (a short drag walks,
+// longer runs, full sprints), drag on the right turns the camera; a mouse drag turns the camera.
 import { state } from './state.js';
 import { clamp } from './config.js';
 import { canvas } from './scene.js';
 import { debugKey, free } from './debug.js';
 import { sk } from './skier.js';
-import { skipRide, wake } from './play.js';
+import { skipRide, toggleSkis, wake } from './play.js';
+import { FOOT } from './config.js';
 
 // This step's controls.
 export const input = {
@@ -20,7 +24,11 @@ export const input = {
   poleTap: false,               // ...or pressed (or swiped) since the last step: one push
   jumpHeld: false,              // Space held: loading an ollie
   jump: false,                  // Space let go (or a tap) since the last step: pop
+  move: { x: 0, z: 0 },         // on foot: the way to go on the map (unit, or 0), from the stick and the camera's yaw
+  gait: 'run',                  // ...and how fast: 'walk' | 'run' | 'sprint'
 };
+// On foot, drags that turn the camera: px since main.js last read them.
+export const orbit = { dx: 0, dy: 0, t: 0 };
 export const keys = new Set();
 const pressed = { jump: false, poleTap: false };   // presses since the last step
 let hockeyStop = false;                            // touch: a quick upward flick brakes until pulled back down
@@ -30,7 +38,12 @@ const STEER_PX = 70;                               // px of drag for full steer 
 const KEY_STEER = 7;                               // per second the keyboard steer eases toward full
 const ptr = { id: null, x0: 0, x: 0, y: 0, y0: 0, t0: 0, travel: 0, lastMove: 0, steer: 0, woke: false, hist: [], passive: false, topY: 0 };
 const touches = new Map();      // finger id -> [x, y]
-const KEYMAP = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'pole', KeyW: 'pole', ArrowDown: 'brake', KeyS: 'brake', ShiftLeft: 'tuck', ShiftRight: 'tuck', Space: 'jump' };
+const KEYMAP = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'pole', KeyW: 'pole', ArrowDown: 'brake', KeyS: 'brake', ShiftLeft: 'tuck', ShiftRight: 'tuck', Space: 'jump', ControlLeft: 'walk', ControlRight: 'walk', KeyE: 'skis' };
+// on foot: the stick finger (anchored where it landed) and the camera finger or mouse
+const STICK_PX = 80;                               // px of drag for a full push
+const stick = { id: null, x0: 0, y0: 0, x: 0, y: 0 };
+const cam = { id: null, x: 0, y: 0 };
+const onFoot = () => sk.mode === 'foot' && state.phase === 'skiing';
 
 export function pressJump() { pressed.jump = true; }
 export function dropJump() { pressed.jump = false; }
@@ -39,6 +52,7 @@ export function endHockeyStop() { hockeyStop = false; }
 // let go of everything (window lost focus, freecam took over)
 export function releaseAll() {
   keys.clear(); touches.clear(); ptr.id = null; ptr.steer = 0; keySteer = 0; hockeyStop = false; pressed.poleTap = false;
+  stick.id = cam.id = null;
 }
 
 window.addEventListener('keydown', (e) => {
@@ -52,6 +66,7 @@ window.addEventListener('keydown', (e) => {
   if (k === 'pole') pressed.poleTap = true;
   if (state.phase === 'ride') { if (k === 'jump') skipRide(); return; }
   if (state.phase === 'ready') wake();
+  if (k === 'skis') toggleSkis();
 });
 window.addEventListener('keyup', (e) => {
   const k = KEYMAP[e.code]; if (k) keys.delete(k);
@@ -70,6 +85,12 @@ function anchor(id, x, y, handedOver) {
 }
 canvas.addEventListener('pointerdown', (e) => {
   if (free.on) return;
+  if (onFoot()) {
+    canvas.setPointerCapture?.(e.pointerId);
+    if (e.pointerType === 'mouse' || e.clientX > innerWidth * 0.55) Object.assign(cam, { id: e.pointerId, x: e.clientX, y: e.clientY });
+    else Object.assign(stick, { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY });
+    return;
+  }
   touches.set(e.pointerId, [e.clientX, e.clientY]);
   anchor(e.pointerId, e.clientX, e.clientY, false);
   hockeyStop = false;
@@ -79,6 +100,14 @@ canvas.addEventListener('pointerdown', (e) => {
   wake();
 });
 canvas.addEventListener('pointermove', (e) => {
+  if (e.pointerId === cam.id) { orbit.dx += e.clientX - cam.x; orbit.dy += e.clientY - cam.y; orbit.t = performance.now(); cam.x = e.clientX; cam.y = e.clientY; return; }
+  if (e.pointerId === stick.id) {
+    stick.x = e.clientX; stick.y = e.clientY;
+    // the anchor trails a full push behind the thumb, so turning round is instant
+    const dx = stick.x - stick.x0, dy = stick.y - stick.y0, d = Math.hypot(dx, dy);
+    if (d > STICK_PX) { stick.x0 = stick.x - dx * STICK_PX / d; stick.y0 = stick.y - dy * STICK_PX / d; }
+    return;
+  }
   if (touches.has(e.pointerId)) touches.set(e.pointerId, [e.clientX, e.clientY]);
   if (e.pointerId !== ptr.id) return;
   const now = performance.now();
@@ -105,6 +134,8 @@ canvas.addEventListener('pointermove', (e) => {
   ptr.steer = clamp((ptr.x - ptr.x0) / STEER_PX, -1, 1);
 });
 function endPointer(e) {
+  if (e.pointerId === cam.id) cam.id = null;
+  if (e.pointerId === stick.id) stick.id = null;
   touches.delete(e.pointerId);
   if (e.pointerId !== ptr.id) return;
   const quick = performance.now() - ptr.t0 < 220 && ptr.travel < 14;
@@ -127,7 +158,10 @@ export function readInput(dt) {
   input.jump = pressed.jump; pressed.jump = false;
   input.poleTap = pressed.poleTap; pressed.poleTap = false;
   input.jumpHeld = keys.has('jump');
+  footInput();
   if (hold) {
+    if (hold.move) { input.move.x = hold.move.x; input.move.z = hold.move.z; }
+    if (hold.gait) input.gait = hold.gait;
     input.steer = clamp(hold.steer || 0, -1, 1);
     input.tuck = !!hold.tuck && !hold.brake;
     input.brake = !!hold.brake;
@@ -148,4 +182,35 @@ export function readInput(dt) {
   input.pole = keys.has('pole');
   input.tuck = !input.brake && (keys.has('tuck') || still);
   return input;
+}
+
+// On foot: the stick (keys or the stick finger) turned by the camera's yaw into a way to go on the map.
+function footInput() {
+  let sx = (keys.has('right') ? 1 : 0) - (keys.has('left') ? 1 : 0), sy = (keys.has('pole') ? 1 : 0) - (keys.has('brake') ? 1 : 0);
+  let push = sx || sy ? 1 : 0;
+  input.gait = keys.has('walk') ? 'walk' : keys.has('tuck') ? 'sprint' : 'run';
+  if (!push && stick.id !== null) {
+    sx = (stick.x - stick.x0) / STICK_PX; sy = (stick.y0 - stick.y) / STICK_PX;
+    push = Math.min(1, Math.hypot(sx, sy));
+    if (push < 0.12) push = 0;
+    input.gait = push < FOOT.STICK_RUN ? 'walk' : push < FOOT.STICK_SPRINT ? 'run' : 'sprint';
+  }
+  if (!push) { input.move.x = input.move.z = 0; return; }
+  const d = Math.hypot(sx, sy), yaw = state.camYaw;
+  sx /= d; sy /= d;
+  // the camera looks along (sin yaw, -cos yaw); its right is (cos yaw, sin yaw)
+  input.move.x = Math.cos(yaw) * sx + Math.sin(yaw) * sy;
+  input.move.z = Math.sin(yaw) * sx - Math.cos(yaw) * sy;
+}
+
+// The phone button for skis off / on (touch screens only, while skiing).
+const skisBtn = document.createElement('button');
+skisBtn.className = 'skis-btn';
+skisBtn.hidden = true;
+if (matchMedia('(pointer: coarse)').matches) document.body.append(skisBtn);
+skisBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); toggleSkis(); });
+export function updateSkisButton() {
+  skisBtn.hidden = state.phase !== 'skiing';
+  const label = sk.mode === 'ski' ? 'Skis off' : 'Skis on';
+  if (skisBtn.textContent !== label) skisBtn.textContent = label;
 }

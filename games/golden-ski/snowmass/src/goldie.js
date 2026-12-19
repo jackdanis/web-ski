@@ -45,7 +45,7 @@ const SNOWLIGHT_GLSL = `
 const nudged = (m) => `vec4 mv = modelViewMatrix * vec4(position, 1.0);
       mv.xyz += normalize(-mv.xyz) * ${typeof m === 'string' ? m : m.toFixed(2)};
       gl_Position = projectionMatrix * mv;`;
-export const skierMat = new THREE.ShaderMaterial({
+const cardMat = () => new THREE.ShaderMaterial({
   uniforms: {
     map: { value: goldieT },
     normalMap: { value: goldieN },
@@ -53,7 +53,7 @@ export const skierMat = new THREE.ShaderMaterial({
     mirror: { value: 0 },
     nudge: { value: 0.5 },             // 0 on a lift: the seat back and cabin walls cover her as they should
     sunLocal: { value: new THREE.Vector3(0, 1, 0) },
-    ...SKIER_LIT,
+    ...SKIER_LIT,              // shared, so the sun and shade reach every card
   },
   vertexShader: `
     uniform vec4 rect;
@@ -81,9 +81,19 @@ export const skierMat = new THREE.ShaderMaterial({
     }`,
   side: THREE.DoubleSide,
 });
+export const skierMat = cardMat();
+
 // unit card with its origin at the lower left; scaled and placed per frame so the foot point lands on her skis
-export const skierMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).translate(0.5, 0.5, 0), skierMat);
+const CARD = new THREE.PlaneGeometry(1, 1).translate(0.5, 0.5, 0);
+export const skierMesh = new THREE.Mesh(CARD, skierMat);
 scene.add(skierMesh);
+// On foot skierMesh shows her legs and this card her upper body, placed the same way and nudged a little nearer the
+// camera so the jacket hangs over the pants.
+export const upperMat = cardMat();
+upperMat.uniforms.nudge.value = 0.55;
+export const upperMesh = new THREE.Mesh(CARD, upperMat);
+upperMesh.visible = false;
+scene.add(upperMesh);
 // Her skis: two thin boxes on the 0.3 x 1.7 m ski plate. The top faces carry the ski art at 1 px per cm, tips at the
 // top of the canvas; edges and bases are dark so an edged ski seen side-on still reads as a line.
 const skiTex = (() => {

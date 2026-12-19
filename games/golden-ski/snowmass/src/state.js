@@ -10,5 +10,6 @@ export const state = {
   shDirty: false,               // ...and a page built inside it marks it for a repaint
   sound: true,                  // Tab: Sound
   music: false,                 // Tab: Music (off by default, Jack 2026-11-04)
+  camYaw: 0,                    // on foot: the way the camera looks (rad, 0 = north, + clockwise); the stick turns with it
   loaded: false,                // the start's runs are in: the title screen shows its prompt
 };

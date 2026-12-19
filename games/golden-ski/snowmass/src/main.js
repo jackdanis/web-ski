@@ -3,17 +3,17 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.m
 import { state } from './state.js';
 import { BAIL, BODY, G, SKI, STEP, clamp, ease, physics, wrapAngle } from './config.js';
 import { H, KICKERS, META, PCELL, POWDER, SOLIDS, aspen, cellAt, conifer, groundY, isRock, normalFrom, patchEdge, sample, sampleBase, samplePatch, surfaceAt } from './world.js';
-import { GOLDIE, GOLDIE_AIR, GOLDIE_MOVE, GOLDIE_POLE, GOLDIE_TRICK, goldieTrickN, goldieTrickT, SUN_DIR, camera, goldieAirN, goldieAirT, goldieMoveN, goldieMoveT, goldieN, goldiePoleN, goldiePoleT, goldieT, renderer, runWork, scene, sky, updateTerrain, work } from './scene.js';
+import { GOLDIE, GOLDIE_AIR, GOLDIE_MOVE, GOLDIE_POLE, GOLDIE_TRICK, GOLDIE_LEGS, GOLDIE_UPPER, goldieLegsN, goldieLegsT, goldieUpperN, goldieUpperT, goldieTrickN, goldieTrickT, SUN_DIR, camera, goldieAirN, goldieAirT, goldieMoveN, goldieMoveT, goldieN, goldiePoleN, goldiePoleT, goldieT, renderer, runWork, scene, sky, updateTerrain, work } from './scene.js';
 import { addBuilding, ringed, updateRings } from './buildings.js';
 import { clumpGeo, fillGeo, pages, treeGeo, updateTrees } from './trees.js';
 import { carriers, liftPaths, updateKickers } from './lifts.js';
 import { PATCH_STEP, RUNS, STARTS, meshY, runStream, setPatch, signSpots, updatePatch } from './slopes.js';
 import { LOAD, RIDES, carrierAt, ride, ringMat } from './ride.js';
 import { applyTime, resize, setPixelLook, sunAt, updateWorld } from './atmosphere.js';
-import { AIR_ELEVS, CARVE_EDGES, FLIP_SKIS, FRAMES, MOVE_FRAMES, POLE_FRAMES, TRICK_FRAMES, SHEET_PX, SHEET_YAWS, SKIER_LIT, SPRAY_N, shadow, skiUp, skierMat, skierMesh, skis, spray, sprayPoints } from './goldie.js';
+import { AIR_ELEVS, CARVE_EDGES, FLIP_SKIS, FRAMES, MOVE_FRAMES, POLE_FRAMES, TRICK_FRAMES, SHEET_PX, SHEET_YAWS, SKIER_LIT, SPRAY_N, shadow, skiUp, skierMat, skierMesh, skis, spray, sprayPoints, upperMat, upperMesh } from './goldie.js';
 import { UP, placeSkier, sk, skiDir } from './skier.js';
 import { bail, leanAxis } from './collide.js';
-import { input, keys, pressJump, setTestHold } from './input.js';
+import { input, keys, orbit, pressJump, setTestHold, updateSkisButton } from './input.js';
 import { FREE_FAST, FREE_SPEED, debugEl, free, perf, setFreecam, speedEl } from './debug.js';
 import { skipRide, startRide, step, toSummit, trips, wake } from './play.js';
 import { drawMiniMap, hudMap, setFullMap, updateHudMap } from './hudmap.js';
@@ -38,6 +38,8 @@ let pops = 0, popT = -1;       // ollies seen, and s since the last one (-1: zoo
 // her heading as drawn: eased between the last two physics steps, like her position
 let heading = 0;
 function updateCamera(p, dt) {
+  // back on skis: the chase camera picks up from where the on-foot camera looked
+  if (footCam.on) { footCam.on = false; camDir.set(Math.sin(footCam.yaw), 0, -Math.cos(footCam.yaw)); }
   const speed = sk.vel.length();
   tmpC.set(sk.vel.x, 0, sk.vel.z);
   if (sk.crashed || tmpC.lengthSq() < 4) tmpC.set(Math.sin(heading), 0, -Math.cos(heading));
@@ -71,6 +73,33 @@ function updateCamera(p, dt) {
   if (t > ZOOM.T) popT = -1;
   const want = baseFov + zoomIn + kick;
   if (Math.abs(camera.fov - want) > 0.01) { camera.fov = want; camera.updateProjectionMatrix(); }
+  state.cameraSnap = false;
+}
+
+// On foot (Jack B: like BOTW): the camera orbits her at a set distance. Drag (mouse, or a finger on the right of the
+// screen) turns it; left alone while she moves, it swings round behind her. The stick moves her the way it looks.
+const FOOT_CAM = { DIST: 4.2, HEIGHT: 1.3, YAW_PX: 0.008, PITCH_PX: 0.006, PITCH: [-0.35, 1.1], START_PITCH: 0.3,
+  SWING: 0.9, SWING_WAIT: 800 };   // rad/s-ish swing behind her at run speed, after ms with no drag
+const footCam = { on: false, yaw: 0, pitch: 0 };
+const camT = new THREE.Vector3();
+function footCamera(p, dt) {
+  if (!footCam.on) { footCam.on = true; footCam.yaw = Math.atan2(camDir.x, -camDir.z); footCam.pitch = FOOT_CAM.START_PITCH; }
+  footCam.yaw = wrapAngle(footCam.yaw + orbit.dx * FOOT_CAM.YAW_PX);
+  footCam.pitch = clamp(footCam.pitch + orbit.dy * FOOT_CAM.PITCH_PX, FOOT_CAM.PITCH[0], FOOT_CAM.PITCH[1]);
+  orbit.dx = orbit.dy = 0;
+  const speed = Math.hypot(sk.vel.x, sk.vel.z);
+  if (performance.now() - orbit.t > FOOT_CAM.SWING_WAIT && speed > 0.5)
+    footCam.yaw = wrapAngle(footCam.yaw + wrapAngle(heading - footCam.yaw) * (1 - Math.exp(-FOOT_CAM.SWING * dt * Math.min(1.5, speed / 4.2))));
+  state.camYaw = footCam.yaw;
+  const cp = Math.cos(footCam.pitch);
+  camT.set(p.x, p.y + FOOT_CAM.HEIGHT, p.z);
+  camera.position.set(camT.x - Math.sin(footCam.yaw) * cp * FOOT_CAM.DIST, camT.y + Math.sin(footCam.pitch) * FOOT_CAM.DIST, camT.z + Math.cos(footCam.yaw) * cp * FOOT_CAM.DIST);
+  camera.position.y = Math.max(camera.position.y, groundY(camera.position.x, camera.position.z) + 0.4);
+  camera.lookAt(camT);
+  roll = 0;
+  const fov = 60 * (camera.aspect < 1 ? 1.15 : 1);
+  baseFov += (fov - baseFov) * (state.cameraSnap ? 1 : 1 - Math.exp(-3 * dt));
+  if (Math.abs(camera.fov - baseFov) > 0.01) { camera.fov = baseFov; camera.updateProjectionMatrix(); }
   state.cameraSnap = false;
 }
 
@@ -114,7 +143,7 @@ function pickFrame() {
 
 function updateSpray(p, dt) {
   const speed = sk.vel.length();
-  const amount = sk.grounded && !sk.crashed ? Math.max(sk.brake ? 1 : 0, sk.skid * 1.5) : (sk.crashed && speed > 2 ? 0.8 : 0);
+  const amount = sk.mode === 'foot' ? 0 : sk.grounded && !sk.crashed ? Math.max(sk.brake ? 1 : 0, sk.skid * 1.5) : (sk.crashed && speed > 2 ? 0.8 : 0);
   if (amount > 0.15 && speed > 3) {
     spray.debt += amount * speed * 6 * dt;
     tmpA.set(Math.cos(heading), 0, Math.sin(heading));
@@ -322,6 +351,38 @@ function drawSkier(p, riding, dY) {
     skis.position.copy(foot).addScaledVector(n, 0.012 + 0.15 * Math.sin(Math.abs(e)));
   }
 }
+// On foot: legs and upper body, two cards from the gait sheets (walk0..7, run0..7, sprint0..7, idle; drawn at a 12
+// degree tilt only, stretched to the real camera height). The upper body follows the legs' frame. Her far side is the
+// near side mirrored, with the feet swapped: half a stride on.
+const FOOT_CARDS = [[skierMesh, skierMat, GOLDIE_LEGS, goldieLegsT, goldieLegsN], [upperMesh, upperMat, GOLDIE_UPPER, goldieUpperT, goldieUpperN]];
+function drawFoot(p, dY) {
+  bodyF.set(Math.sin(heading), 0, -Math.cos(heading));
+  bodyR.crossVectors(bodyF, UP);
+  foot.set(p.x, p.y + dY, p.z);
+  camera.updateMatrixWorld();
+  cardZ.setFromMatrixColumn(camera.matrixWorld, 2);
+  camD.copy(camera.position).sub(foot).addScaledVector(UP, -0.9).normalize();
+  const side = camD.dot(bodyR), mirror = side < 0;
+  const yaw = SHEET_YAWS[Math.round(Math.atan2(Math.abs(side), -camD.dot(bodyF)) * DEG / 22.5)];
+  const elev = Math.asin(clamp(camD.y, -1, 1)) * DEG, k = Math.cos(clamp(elev, 0, 60) / DEG) / Math.cos(12 / DEG);
+  const i = Math.floor(sk.stride * 8) % 8, pose = sk.gait ? sk.gait + (mirror ? (i + 4) % 8 : i) : 'idle';
+  cardU.copy(UP).addScaledVector(cardZ, -cardZ.y);
+  if (cardU.lengthSq() < 1e-6) cardU.setFromMatrixColumn(camera.matrixWorld, 1);
+  cardU.normalize();
+  cardR.crossVectors(cardU, cardZ).normalize();
+  for (const [mesh, mat, sheet, T, N] of FOOT_CARDS) {
+    const [fx, fy, fw, fh, ax, ay] = sheet.frames[pose]['12'][yaw], [SW, SH] = sheet.size, U = mat.uniforms;
+    U.map.value = T; U.normalMap.value = N;
+    U.rect.value.set(fx / SW, fy / SH, fw / SW, fh / SH);
+    U.mirror.value = mirror ? 1 : 0;
+    mesh.position.copy(foot).addScaledVector(cardR, -(mirror ? fw - ax : ax) / SHEET_PX).addScaledVector(cardU, -(fh - ay) / SHEET_PX * k);
+    mesh.quaternion.setFromRotationMatrix(cardM.makeBasis(cardR, cardU, cardZ));
+    mesh.scale.set(fw / SHEET_PX, fh / SHEET_PX * k, 1);
+    U.sunLocal.value.set(SUN_DIR.dot(cardR), SUN_DIR.dot(cardU), SUN_DIR.dot(cardZ));
+    mesh.visible = true;
+  }
+  skis.visible = false;
+}
 function render(alpha, dt) {
   const p = view.copy(sk.prev).lerp(sk.pos, alpha);
   heading = sk.prevHeading + wrapAngle(sk.heading - sk.prevHeading) * alpha;
@@ -330,6 +391,7 @@ function render(alpha, dt) {
   const riding = state.phase === 'ride' || state.phase === 'unload';
   if (free.on) updateFreecam(dt);
   else if (riding) rideCamera(p);
+  else if (sk.mode === 'foot') footCamera(p, dt);
   else updateCamera(p, dt);
   updateTerrain();
   updatePatch();
@@ -343,7 +405,11 @@ function render(alpha, dt) {
 
   const dY = riding ? 0 : drawnSnowDY(p.x, p.z);
   MOVE.edged = Math.max(0, MOVE.edged - dt);
-  drawSkier(p, riding, dY);
+  const walking = sk.mode === 'foot' && !riding && !sk.crashed;
+  upperMesh.visible = false;
+  if (walking) drawFoot(p, dY);
+  else drawSkier(p, riding, dY);
+  updateSkisButton();
   updateShapes(p);
 
   const s = sample(p.x, p.z);

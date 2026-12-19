@@ -157,7 +157,7 @@ export function updateAudio() {
   const skiing = state.phase === 'skiing';
   const speed = skiing ? sk.vel.length() : 0;
   const v = clamp(speed / V_TOP, 0, 1.3);
-  const onSnow = skiing && sk.grounded && !sk.crashed;
+  const onSnow = skiing && sk.mode === 'ski' && sk.grounded && !sk.crashed;   // skis on the snow
   const powder = onSnow && surfaceAt(sk.pos.x, sk.pos.z).friction > 0.1;
 
   // Ski hiss: louder and brighter with speed, sharper on a hard edge, muffled in powder.

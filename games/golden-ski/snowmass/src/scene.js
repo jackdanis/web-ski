@@ -127,6 +127,12 @@ export const GOLDIE_MOVE = await (await fetch(new URL('../assets/sprites/goldie_
 export const [goldieTrickT, goldieTrickN] = await Promise.all([loadTex('sprites/goldie_trick'), loadTex('sprites/goldie_trick_n')]);
 goldieTrickT.flipY = goldieTrickN.flipY = false;
 export const GOLDIE_TRICK = await (await fetch(new URL('../assets/sprites/goldie_trick.json', import.meta.url))).json();
+// On foot she is two cards from two sheets: legs (pants, boots) and upper (jacket, arms, head), the jacket over the pants.
+export const [goldieLegsT, goldieLegsN, goldieUpperT, goldieUpperN] = await Promise.all(
+  ['goldie_legs', 'goldie_legs_n', 'goldie_upper', 'goldie_upper_n'].map((n) => loadTex('sprites/' + n)));
+goldieLegsT.flipY = goldieLegsN.flipY = goldieUpperT.flipY = goldieUpperN.flipY = false;
+export const [GOLDIE_LEGS, GOLDIE_UPPER] = await Promise.all(['goldie_legs', 'goldie_upper'].map(async (n) =>
+  (await fetch(new URL(`../assets/sprites/${n}.json`, import.meta.url))).json()));
 export const [stationT, stationN] = await Promise.all([loadTex('textures/station_atlas'), loadTex('textures/station_atlas_n')]);
 export const TREE_KINDS = ['spruce', 'fir', 'aspen', 'snowghost', 'pole', 'sign', 'gate_red', 'gate_blue', 'outcrop'];
 const loadImg = (n) => new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = asset(n); });

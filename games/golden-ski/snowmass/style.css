@@ -183,3 +183,18 @@ html, body {
   transition: opacity .6s ease;
 }
 #title.loading .goldie, #title.loading .press { opacity: 0; }
+/* On a phone: skis off / on (bottom right, clear of the thumb that steers). */
+.skis-btn {
+  position: fixed;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(16px, env(safe-area-inset-bottom));
+  z-index: 1;
+  padding: 10px 14px;
+  border: 2px solid #f4c542;
+  border-radius: 999px;
+  background: rgba(19, 36, 77, 0.78);
+  color: #fff;
+  font: 600 13px/1 system-ui, sans-serif;
+  touch-action: none;
+}
+.skis-btn[hidden] { display: none; }
