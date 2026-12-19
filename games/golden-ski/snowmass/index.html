@@ -10,6 +10,14 @@
 <body>
 <div id="stage" aria-label="Golden Ski, FreePlay on Snowmass"></div>
 <div id="fade" class="on"></div>
+<!-- Title: the logo alone is the loading screen; once the start is loaded Goldie and the prompt join it. -->
+<div id="title" class="loading" aria-label="Web Ski">
+  <div class="art">
+    <img class="logo" src="assets/title/logo.png" alt="Web Ski" width="228" height="58">
+    <img class="goldie" src="assets/title/goldie.png" alt="" width="108" height="132">
+  </div>
+  <p class="press">Press Anything to Play</p>
+</div>
 <div id="debug" role="menu" aria-label="Debug" hidden><ul></ul></div>
 <script type="module" src="src/main.js"></script>
 </body>

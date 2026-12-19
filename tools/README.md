@@ -11,6 +11,7 @@ Scripts that build the game's data and art. They read their big inputs from the 
 | `textures/` | The station atlas (`assets/textures/station_atlas*`) and the apr&egrave;s posters | `art/textures/` |
 | `prerender/` | Tree and prop sprites with normal maps from a GLB model | a GLB from `art/` |
 | `trellis/` | TRELLIS image-to-3D models and FLUX reference images (Hugging Face) | a reference image |
+| (shared folder) `title-screen/src/` | The title screen art (`assets/title/logo.png`, `goldie.png`): logo SVG + pixel pass, Goldie's custom carve render and pole fix | `art/goldie/` model, `title-screen/src/AudiowideWS.ttf` |
 | `vendor/` | three.js r128 for the headless renders in `goldie/` and `prerender/` | |
 
 ## Runs

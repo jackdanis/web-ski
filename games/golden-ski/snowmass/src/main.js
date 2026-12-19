@@ -21,6 +21,7 @@ import { updateLandforms } from './landforms.js';
 import { updateAudio } from './audio.js';
 import { updateWorldCollision } from './collview.js';
 import { MAP } from '../data/mountain.js';
+import './title.js';   // last: its input listeners run after audio.js's
 
 // ---------- Rendering ----------
 const view = new THREE.Vector3(), camDir = new THREE.Vector3(0, 0, -1), camPos = new THREE.Vector3(), look = new THREE.Vector3();

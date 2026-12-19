@@ -11,5 +11,6 @@ export const state = {
   shDirty: false,               // ...and a page built inside it marks it for a repaint
   testHold: null,               // test hooks: input held for scripted steps
   sound: true,                  // Tab: Sound
-  music: false,                 // Tab: Music (off by default, Jack 2026-11-04)
+  music: false,
+  loaded: false,                // the start's runs are in: the title screen shows its prompt                 // Tab: Music (off by default, Jack 2026-11-04)
 };

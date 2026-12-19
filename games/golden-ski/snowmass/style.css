@@ -150,3 +150,42 @@ html, body {
 .notes-panel li { padding: 2px 0; }
 .notes-panel li span { word-break: break-word; }
 .notes-panel li button { margin-left: 6px; padding: 0 5px; }
+/* Title screen (src/title.js). Art is laid out in its own pixels (252 x 170) and scaled by --px, kept crisp. */
+@font-face { font-family: 'Press Start 2P'; src: url('assets/title/PressStart2P-Regular.ttf'); }
+#title {
+  --px: 3;
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: rgba(19, 36, 77, 0.35);   /* the mountain shows through, dimmed */
+  transition: opacity .8s ease;
+}
+#title.loading { background: none; }   /* the navy fade is the backdrop while loading */
+#title.out { opacity: 0; pointer-events: none; }
+#title .art { position: relative; width: calc(252px * var(--px)); height: calc(170px * var(--px)); }
+#title img { position: absolute; image-rendering: pixelated; }
+#title .logo { left: calc(12px * var(--px)); top: calc(8px * var(--px)); width: calc(228px * var(--px)); height: auto; transition: top .6s ease; }
+#title.loading .logo { top: calc(56px * var(--px)); }
+#title .goldie {
+  left: calc(86px * var(--px)); top: calc(36px * var(--px));
+  width: calc(108px * var(--px)); height: auto;
+  animation: title-bob 3.2s ease-in-out infinite alternate;
+  transition: opacity .6s ease;
+}
+/* back and forth along the title's rise */
+@keyframes title-bob {
+  from { transform: translate(calc(-5px * var(--px)), calc(0.7px * var(--px))); }
+  to { transform: translate(calc(5px * var(--px)), calc(-0.7px * var(--px))); }
+}
+#title .press {
+  margin: calc(4px * var(--px)) 0 0;
+  font: calc(8px * var(--px)) / 1 'Press Start 2P', monospace;
+  color: #fff;
+  text-shadow: calc(1px * var(--px)) calc(1px * var(--px)) 0 #0d2350;
+  transition: opacity .6s ease;
+}
+#title.loading .goldie, #title.loading .press { opacity: 0; }

@@ -277,11 +277,12 @@ export function toSummit(at = META.start) {
   state.hockeyStop = false;
   // a start whose run tiles aren't loaded waits behind the fade
   const loads = runStream ? runStream(at.x, at.z, true) : [];
-  if (!loads.length) { fadeEl.classList.remove('on'); return; }
+  if (!loads.length) { fadeEl.classList.remove('on'); state.loaded = true; return; }
   fadeEl.classList.add('on');
   Promise.all(loads).then(() => {
     if (state.phase === 'ready' && sk.pos.x === at.x && sk.pos.z === at.z) placeSkier(at.x, at.z, sk.heading, 0);
     fadeEl.classList.remove('on');
+    state.loaded = true;
   });
 }
 // Lift ride: fade, ride (the camera follows her chair), fade, stand at the top.
