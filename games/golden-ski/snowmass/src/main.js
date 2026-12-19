@@ -1,7 +1,7 @@
 // Rendering, the main loop and the test hooks. index.html loads this file.
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 import { state } from './state.js';
-import { ASSIST, BAIL, BODY, CV, G, MO, STEP, clamp, ease, physics, wrapAngle } from './config.js';
+import { BAIL, BODY, G, SKI, STEP, clamp, ease, physics, wrapAngle } from './config.js';
 import { H, KICKERS, META, PCELL, POWDER, SOLIDS, aspen, cellAt, conifer, groundY, isRock, normalFrom, patchEdge, sample, sampleBase, samplePatch, surfaceAt } from './world.js';
 import { GOLDIE, GOLDIE_AIR, GOLDIE_MOVE, GOLDIE_POLE, GOLDIE_TRICK, goldieTrickN, goldieTrickT, SUN_DIR, camera, goldieAirN, goldieAirT, goldieMoveN, goldieMoveT, goldieN, goldiePoleN, goldiePoleT, goldieT, renderer, runWork, scene, sky, updateTerrain, work } from './scene.js';
 import { addBuilding, ringed, updateRings } from './buildings.js';
@@ -10,8 +10,12 @@ import { carriers, liftPaths, updateKickers } from './lifts.js';
 import { PATCH_STEP, RUNS, STARTS, meshY, runStream, setPatch, signSpots, updatePatch } from './slopes.js';
 import { LOAD, RIDES, carrierAt, ride, ringMat } from './ride.js';
 import { applyTime, resize, setPixelLook, sunAt, updateWorld } from './atmosphere.js';
-import { AIR_ELEVS, CARVE_EDGES, FLIP_SKIS, FRAMES, MOVE_FRAMES, POLE_FRAMES, TRICK_FRAMES, SHEET_H, SHEET_PX, SHEET_W, SHEET_YAWS, SKIER_LIT, SPRAY_N, shadow, skiUp, skierMat, skierMesh, skis, spray, sprayPoints } from './goldie.js';
-import { FLAT_Q, FREE_FAST, FREE_SPEED, UP, bA, bMat, bail, debugEl, free, input, keys, leanAxis, perf, placeSkier, POLE_PHASES, setFreecam, sk, skiDir, skipRide, speedEl, startRide, step, tmpA, tmpN, toSummit, trips, wake } from './play.js';
+import { AIR_ELEVS, CARVE_EDGES, FLIP_SKIS, FRAMES, MOVE_FRAMES, POLE_FRAMES, TRICK_FRAMES, SHEET_PX, SHEET_YAWS, SKIER_LIT, SPRAY_N, shadow, skiUp, skierMat, skierMesh, skis, spray, sprayPoints } from './goldie.js';
+import { UP, placeSkier, sk, skiDir } from './skier.js';
+import { bail, leanAxis } from './collide.js';
+import { input, keys, pressJump, setTestHold } from './input.js';
+import { FREE_FAST, FREE_SPEED, debugEl, free, perf, setFreecam, speedEl } from './debug.js';
+import { skipRide, startRide, step, toSummit, trips, wake } from './play.js';
 import { drawMiniMap, hudMap, setFullMap, updateHudMap } from './hudmap.js';
 import { notes, updateNotes } from './notes.js';
 import { paintTracks, recordTrack, tracks } from './tracks.js';
@@ -25,13 +29,18 @@ import './title.js';   // last: its input listeners run after audio.js's
 
 // ---------- Rendering ----------
 const view = new THREE.Vector3(), camDir = new THREE.Vector3(0, 0, -1), camPos = new THREE.Vector3(), look = new THREE.Vector3();
-const tmpC = new THREE.Vector3();
+const tmpC = new THREE.Vector3(), tmpA = new THREE.Vector3(), tmpN = new THREE.Vector3(), bA = new THREE.Vector3();
+const bMat = new THREE.Matrix4();
+const FLAT_Q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
 const ZOOM = { IN: 4, OUT: 6, RISE: 0.12, T: 0.6 };
-let baseFov = 60, zoomIn = 0;
+let baseFov = 60, zoomIn = 0, roll = 0;
+let pops = 0, popT = -1;       // ollies seen, and s since the last one (-1: zoom done)
+// her heading as drawn: eased between the last two physics steps, like her position
+let heading = 0;
 function updateCamera(p, dt) {
   const speed = sk.vel.length();
   tmpC.set(sk.vel.x, 0, sk.vel.z);
-  if (sk.crashed || tmpC.lengthSq() < 4) tmpC.set(Math.sin(sk.heading), 0, -Math.cos(sk.heading));
+  if (sk.crashed || tmpC.lengthSq() < 4) tmpC.set(Math.sin(heading), 0, -Math.cos(heading));
   tmpC.normalize();
   if (state.cameraSnap) camDir.copy(tmpC);
   else camDir.lerp(tmpC, 1 - Math.exp(-2.5 * dt)).normalize();
@@ -46,19 +55,20 @@ function updateCamera(p, dt) {
   look.y = p.y + 1.0;
   camera.lookAt(look);
   // Motion feel: the camera tilts with her lean (up to 6 degrees), easing in.
-  const bankTo = sk.grounded && !sk.crashed ? clamp((sk.lean || sk.edgeA) * 0.11, -0.105, 0.105) : 0;
-  sk.roll += (bankTo - sk.roll) * (state.cameraSnap ? 1 : 1 - Math.exp(-2 * dt));
-  camera.rotateZ(-sk.roll);
+  const bankTo = sk.grounded && !sk.crashed ? clamp(sk.lean * 0.11, -0.105, 0.105) : 0;
+  roll += (bankTo - roll) * (state.cameraSnap ? 1 : 1 - Math.exp(-2 * dt));
+  camera.rotateZ(-roll);
   const fov = Math.min(78, 60 + speed * 0.4) * (camera.aspect < 1 ? 1.15 : 1);
   if (state.cameraSnap) baseFov = fov;
   else baseFov += (fov - baseFov) * (1 - Math.exp(-3 * dt));
   // Jump push and release (Jack E1): eases in up to ZOOM.IN degrees while she loads an ollie, then on the pop widens
   // ZOOM.OUT past normal in ZOOM.RISE s and settles back by ZOOM.T s
-  const load = sk.charge > 0 ? -ZOOM.IN * clamp(sk.charge / MO.OLLIE_CHARGE, 0, 1) : 0;
+  const load = sk.charge > 0 ? -ZOOM.IN * clamp(sk.charge / SKI.OLLIE_CHARGE, 0, 1) : 0;
   zoomIn += (load - zoomIn) * (state.cameraSnap ? 1 : 1 - Math.exp(-8 * dt));
-  if (sk.popT >= 0) sk.popT += dt;
-  const t = sk.popT, kick = t < 0 || t > ZOOM.T ? 0 : t < ZOOM.RISE ? ZOOM.OUT * ease(t / ZOOM.RISE) : ZOOM.OUT * (1 - ease((t - ZOOM.RISE) / (ZOOM.T - ZOOM.RISE)));
-  if (t > ZOOM.T) sk.popT = -1;
+  if (sk.pops !== pops) { pops = sk.pops; popT = 0; }
+  else if (popT >= 0) popT += dt;
+  const t = popT, kick = t < 0 || t > ZOOM.T ? 0 : t < ZOOM.RISE ? ZOOM.OUT * ease(t / ZOOM.RISE) : ZOOM.OUT * (1 - ease((t - ZOOM.RISE) / (ZOOM.T - ZOOM.RISE)));
+  if (t > ZOOM.T) popT = -1;
   const want = baseFov + zoomIn + kick;
   if (Math.abs(camera.fov - want) > 0.01) { camera.fov = want; camera.updateProjectionMatrix(); }
   state.cameraSnap = false;
@@ -67,7 +77,7 @@ function updateCamera(p, dt) {
 // On the chair or in the cabin: camera behind and above, looking up the line. R.seat is her sprite's base below the cable.
 const rideLook = { x: 0, y: 0, z: 0, dx: 0, dz: 0, fx: 0, fz: 0 };
 function rideCamera(p) {
-  const fx = Math.sin(sk.heading), fz = -Math.cos(sk.heading);
+  const fx = Math.sin(heading), fz = -Math.cos(heading);
   const R = ride.R, ahead = Math.min(ride.d + 30, R.d1 + LOAD);
   carrierAt(R.lp, ahead, rideLook);
   camera.position.set(p.x - fx * 4.5, p.y - 1.5, p.z - fz * 4.5);
@@ -90,11 +100,11 @@ function pickFrame() {
   }
   if (sk.landT > 0) return FRAMES.land;
   if (sk.brake && speed > 1) return FRAMES.brake;
-  if (sk.charge > 0) return TRICK_FRAMES[Math.min(2, Math.floor(3 * sk.charge / MO.OLLIE_CHARGE))];   // loading an ollie: she sinks
+  if (sk.charge > 0) return TRICK_FRAMES[Math.min(2, Math.floor(3 * sk.charge / SKI.OLLIE_CHARGE))];   // loading an ollie: she sinks
   if (sk.tuck) return FRAMES.tuck;
   if (sk.poleP >= 0) {
-    let i = 0, a = POLE_PHASES[0];
-    while (sk.poleP >= a && i < 3) a += POLE_PHASES[++i];
+    let i = 0, a = SKI.POLE_PHASES[0];
+    while (sk.poleP >= a && i < 3) a += SKI.POLE_PHASES[++i];
     return POLE_FRAMES[i];
   }
   if (sk.steer > 0.3) return FRAMES.carveR;
@@ -107,7 +117,7 @@ function updateSpray(p, dt) {
   const amount = sk.grounded && !sk.crashed ? Math.max(sk.brake ? 1 : 0, sk.skid * 1.5) : (sk.crashed && speed > 2 ? 0.8 : 0);
   if (amount > 0.15 && speed > 3) {
     spray.debt += amount * speed * 6 * dt;
-    tmpA.set(Math.cos(sk.heading), 0, Math.sin(sk.heading));
+    tmpA.set(Math.cos(heading), 0, Math.sin(heading));
     while (spray.debt >= 1) {
       spray.debt -= 1;
       const k = spray.next;
@@ -189,8 +199,7 @@ const DEG = 180 / Math.PI;
 // up, and the ski board turns with her.
 const flipC = new THREE.Vector3(), flipUp = new THREE.Vector3();
 function drawFlip(p) {
-  sk.frame = FRAMES.flip;
-  bodyF.set(Math.sin(sk.heading), 0, -Math.cos(sk.heading));
+  bodyF.set(Math.sin(heading), 0, -Math.cos(heading));
   bodyR.crossVectors(bodyF, UP);
   // the turning point sits where it is in the tuck when she is upright, so the skis start on her feet
   flipC.set(p.x, p.y, p.z).addScaledVector(UP, -FLIP_SKIS[0]).addScaledVector(bodyF, -FLIP_SKIS[1]);
@@ -233,7 +242,7 @@ function drawSkier(p, riding, dY) {
   const crashed = sk.crashed && !riding;
   const n = normalFrom(sample(p.x, p.z), skiN);
   const moving = !riding && !crashed && sk.grounded && sk.vel.length() > 0.5 && pose !== FRAMES.air && pose !== FRAMES.celebrate;
-  const e = sk.grounded && !crashed && !riding ? (sk.lean || sk.edgeA) : 0;
+  const e = sk.grounded && !crashed && !riding ? sk.lean : 0;
   // Moving, she carves: the frame drawn nearest the skis' edge angle, and the card turned by the rest so her legs
   // line up with the skis. Turning on the spot keeps the stand-still lean frames.
   let L = clamp(e * 0.25, -0.17, 0.17);
@@ -248,9 +257,8 @@ function drawSkier(p, riding, dY) {
       L = clamp(e - Math.sign(e) * lvl / DEG, -0.17, 0.17);
     }
   }
-  sk.frame = pose;
   bodyU.copy(moving ? n : UP);
-  bodyF.set(Math.sin(sk.heading), 0, -Math.cos(sk.heading));
+  bodyF.set(Math.sin(heading), 0, -Math.cos(heading));
   if (e) {
     // motion feel: a little extra lean with her edges, on top of the lean drawn into the frames
     bodyR.crossVectors(bodyF, bodyU).normalize();
@@ -306,7 +314,7 @@ function drawSkier(p, riding, dY) {
   skis.visible = !riding && !crashed;
   if (skis.visible) {
     if (!sk.grounded) n.copy(UP);
-    skiDir(n, skiF);
+    skiDir(n, skiF, heading);
     skiR.crossVectors(skiF, n).normalize();
     skiUp.copy(n).multiplyScalar(Math.cos(e)).addScaledVector(skiR, Math.sin(e));
     skiR.crossVectors(skiF, skiUp).normalize();
@@ -316,6 +324,7 @@ function drawSkier(p, riding, dY) {
 }
 function render(alpha, dt) {
   const p = view.copy(sk.prev).lerp(sk.pos, alpha);
+  heading = sk.prevHeading + wrapAngle(sk.heading - sk.prevHeading) * alpha;
   const snap = state.cameraSnap;
   state.workAll = snap;
   const riding = state.phase === 'ride' || state.phase === 'unload';
@@ -379,14 +388,14 @@ function updateShapes(p) {
   boxWire.visible = on && sk.crashed;
   if (!on) return;
   if (sk.crashed) { boxWire.position.copy(p); boxWire.quaternion.copy(bail.q); return; }
-  leanAxis(shapeU);
+  leanAxis(shapeU, heading);
   pillWire.position.copy(p).addScaledVector(shapeU, BODY.H / 2);
   pillWire.quaternion.setFromUnitVectors(UP, shapeU);
   // plate on the snow along her skis, rolled by her lean
   normalFrom(sample(p.x, p.z), shapeU);
-  skiDir(shapeU, shapeF);
+  skiDir(shapeU, shapeF, heading);
   shapeR.crossVectors(shapeF, shapeU).normalize();
-  const e = sk.grounded ? (sk.lean || sk.edgeA) : 0;
+  const e = sk.grounded ? sk.lean : 0;
   shapeU.multiplyScalar(Math.cos(e)).addScaledVector(shapeR, Math.sin(e));
   shapeR.crossVectors(shapeF, shapeU).normalize();
   plateWire.quaternion.setFromRotationMatrix(bMat.makeBasis(shapeR, shapeU, shapeF.negate()));
@@ -425,7 +434,7 @@ requestAnimationFrame(frame);
 
 // ---------- Test hooks ----------
 window.__golden = {
-  sk, input, META, physics, MO, ASSIST, CV, keys, sample, surfaceAt, renderer, camera, pages, scene,
+  sk, input, META, physics, SKI, keys, sample, surfaceAt, renderer, camera, pages, scene,
   cover: (x, z) => { const k = cellAt(x, z); return { conifer: conifer(k), aspen: aspen(k), rock: isRock(k), powder: POWDER[k], h: H[k] }; },
   get phase() { return state.phase; },
   get trips() { return trips; },
@@ -437,15 +446,16 @@ window.__golden = {
   freecam(on) { setFreecam(on); },
   // run n fixed steps; hold overrides input: { steer, flip, tuck, brake, jump }
   step(n, hold) {
-    state.testHold = hold || null;
+    setTestHold(hold || null);
     for (let k = 0; k < n; k++) {
-      if (hold && hold.jump && k === 0) input.jump = true;
+      if (hold && hold.jump && k === 0) pressJump();
       step();
     }
-    state.testHold = null;
+    setTestHold(null);
     if (n > 10) state.cameraSnap = true;
   },
   start() { wake(); },
+  jump: pressJump,           // Space let go: pops at the next step
   place(x, z, heading = META.start.heading, speed = 0) { state.phase = 'skiing'; placeSkier(x, z, heading, speed); },
   snapCamera() { state.cameraSnap = true; },
   frame(dt = 1 / 60) { render(1, dt); },

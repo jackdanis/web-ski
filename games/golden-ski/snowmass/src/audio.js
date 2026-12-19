@@ -3,13 +3,13 @@
 // small-speaker filter (the We Ski sound). Phones only allow sound after a touch, so it starts on the first tap or key.
 // Music is off by default; the Tab menu's Music row turns it on.
 import { state } from './state.js';
-import { clamp } from './config.js';
+import { SKI, clamp } from './config.js';
 import { surfaceAt } from './world.js';
-import { POLE_PHASES, sk } from './play.js';
+import { sk } from './skier.js';
 import { WIND } from './wind.js';
 
 const V_TOP = 30;                     // m/s (67 mph): the hiss and wind are at full here
-const PLANT = POLE_PHASES[0];         // where in a double-pole push the poles hit the snow
+const PLANT = SKI.POLE_PHASES[0];         // where in a double-pole push the poles hit the snow
 const VOLUME = 0.7;                   // master level: pole plants and thumps play at this
 const SNOW_VOL = 0.15;                // skid scrape, kept quiet under it (Jack: snow was deafening)
 const HISS_VOL = 0.04;                // ski hiss: a faint bed under everything (Jack: it drowned out everything)

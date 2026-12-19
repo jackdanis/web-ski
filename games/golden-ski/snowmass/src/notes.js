@@ -9,7 +9,7 @@ import { camera, canvas, scene } from './scene.js';
 import { KIND } from './trees.js';
 import { RUNS } from './slopes.js';
 import { liftPaths } from './lifts.js';
-import { debugEl, free, lockPointer } from './play.js';
+import { debugEl, free, lockPointer } from './debug.js';
 
 const MAX_T = 4000;                    // m: the laser's reach
 const STORE = 'golden-ski-notes';

@@ -17,7 +17,7 @@ No build step: `index.html` loads `src/main.js` as a module and three.js comes f
 
 | Path | What's in it |
 | --- | --- |
-| `src/config.js` | Tuning numbers for the skiing, small helpers |
+| `src/config.js` | Every tuning number for her movement (`SKI`, `KNEE`, `GRIND`, `HIT`, `BAIL`) and the mountain, small helpers |
 | `src/state.js` | Game state that more than one file changes |
 | `src/world.js` | Ground sampling: heights, cover, runs, the 2 m run grid, solids, bridges, kickers |
 | `src/scene.js` | Renderer, camera, Snowlight, textures, painted sky + clouds, terrain mesh, work queue, far peaks |
@@ -35,7 +35,11 @@ No build step: `index.html` loads `src/main.js` as a module and three.js comes f
 | `src/goldie.js` | Goldie's sprite, skis, shadow and spray |
 | `src/tracks.js` | Her ski tracks: grooves painted around her, shaded by Snowlight |
 | `src/snow.js` | Each run's snow: real moguls on Long Shot and Timberline, chopped snow on The Edge, Slot and Campground |
-| `src/play.js` | Input, Tab menu, freecam, and the simulation (skiing, jumps, collisions, bails) |
+| `src/skier.js` | Goldie's movement on skis: carving, poling, ollies, the air, landing, rails (`sk`) |
+| `src/collide.js` | Trunks, walls and boxes, and the bail tumble |
+| `src/input.js` | Keyboard and touch, read once per physics step into one snapshot |
+| `src/debug.js` | Tab menu, freecam, speed readout |
+| `src/play.js` | The game's flow (start, trip back up, lift rides) and the fixed 60 Hz physics step; one movement mode per `sk.mode` |
 | `src/audio.js` | Sound effects synthesized with Web Audio (ski hiss, wind, pole plants, landing thump) and the music player (songs crossfade, small-speaker filter) |
 | `src/hudmap.js` | Minimap and full map |
 | `src/main.js` | Rendering, main loop, test hooks (`window.__golden`) |

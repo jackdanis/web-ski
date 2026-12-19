@@ -6,7 +6,8 @@ import { clamp } from './config.js';
 import { CELL, COVER, H, NX, NZ, X0, Z0, inflate } from './world.js';
 import { camera } from './scene.js';
 import { mapBoards } from './buildings.js';
-import { free, sk } from './play.js';
+import { sk } from './skier.js';
+import { free } from './debug.js';
 
 // ---------- HUD map: minimap and full map in the trail-map style ----------
 // One image painted at load, north up (x right, z down). The minimap turns it heading-up; the full map (M, or

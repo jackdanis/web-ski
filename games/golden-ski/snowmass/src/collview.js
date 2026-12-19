@@ -2,7 +2,6 @@
 // light turquoise is the ground Goldie rides on, drawn at the exact height sample() returns (snow, kickers, decks,
 // roofs, bridges), and dark purple is every wall: solid boxes and the upright circles of trunks, rocks, towers and posts.
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
-import { state } from './state.js';
 import { cellKey, physics } from './config.js';
 import { SOLIDS, sample, solidsAt, treeCells } from './world.js';
 import { camera, scene } from './scene.js';
@@ -41,13 +40,10 @@ const tiles = new Map();
 const ss = { h: 0, gx: 0, gz: 0 };
 function buildTile(ti, tj) {
   const pos = new Float32Array(N * N * 3), x0 = ti * TILE, z0 = tj * TILE;
-  const keep = state.solidY;
-  state.solidY = 1e9;                     // every box top and bridge deck counts as ground from above
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const k = (j * N + i) * 3, x = x0 + i * STEP, z = z0 + j * STEP;
-    pos[k] = x; pos[k + 1] = sample(x, z, ss).h + 0.04; pos[k + 2] = z;
+    pos[k] = x; pos[k + 1] = sample(x, z, ss, 1e9).h + 0.04;   // every box top and bridge deck counts as ground from above pos[k + 2] = z;
   }
-  state.solidY = keep;
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setIndex(tileIndex);

@@ -12,6 +12,7 @@ Scripts that build the game's data and art. They read their big inputs from the 
 | `prerender/` | Tree and prop sprites with normal maps from a GLB model | a GLB from `art/` |
 | `trellis/` | TRELLIS image-to-3D models and FLUX reference images (Hugging Face) | a reference image |
 | (shared folder) `title-screen/src/` | The title screen art (`assets/title/logo.png`, `goldie.png`): logo SVG + pixel pass, Goldie's custom carve render and pole fix | `art/goldie/` model, `title-screen/src/AudiowideWS.ttf` |
+| `replay/` | The replay check: scripted runs that prove a cleanup didn't change her movement | |
 | `vendor/` | three.js r128 for the headless renders in `goldie/` and `prerender/` | |
 
 ## Runs
@@ -49,3 +50,16 @@ Run in an empty folder: `python3 make_textures.py` (procedural atlas and posters
 `python3 trellis/run.py <image> <out.glb> [seed]` and `python3 trellis/flux.py "<prompt>" <out.png>` need a
 Hugging Face token in `HF_TOKEN` (or `token`). `colormatch.py` and `colorpass.py` fix TRELLIS's pale textures.
 Big models run on Jack's PC with TRELLIS v1.
+
+## Replay check
+
+Drives Goldie through 15 scripted runs (carving, poling, an ollie, the big kicker, two rails, moguls, three tree hits,
+three wall hits, a lift ride) and records every physics step. Record before changing movement code, check after:
+
+```sh
+node tools/replay/replay.mjs record /tmp/before.json
+node tools/replay/replay.mjs check /tmp/before.json     # "all runs identical", or which run differs and where
+```
+
+Needs Playwright. In the cloud jsDelivr is blocked: set `THREE` to a local `three@0.160.0` `build/three.module.js`
+(`npm pack three@0.160.0`). Touch gestures aren't covered; test those on a phone.

@@ -4,7 +4,7 @@
 // segments can be added one at a time in any order. A new segment uploads only its own rectangle.
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 import { LIGHT, renderer } from './scene.js';
-import { sk } from './play.js';
+import { sk } from './skier.js';
 
 export const TR_PX = 1024, TR_SIZE = 96;     // 9.4 cm per pixel, read by trackH() in scene.js
 const FADE = 300;                             // m of track behind her before it is gone

@@ -3,79 +3,146 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 
 // ---------- Tuning ----------
-export const STEP = 1 / 60;
+export const STEP = 1 / 60;            // s per physics update: 60 a second, whatever the frame rate
 export const G = 9.81;
 export const SNOW = {
   groomed: { friction: 0.04, grip: 1.15 },
   powder: { friction: 0.13, grip: 0.75 },
 };
-export const TUCK_GRIP = 0.6;          // tucked, less edge grip
-export const SKID = 0.55;              // speed lost to sideways slip, share of normal force
-export const BRAKE = 8.5;              // hockey stop, m/s^2
-export const POP_COOLDOWN = 0.15;      // s between ollies; counts down in the air too, so landing doesn't wait
-export const PUSH = 3.5;               // push off at the summit and after a wipeout
-export const TAKEOFF_MARGIN = 0.0005;  // m per step a crest must drop away before it launches you
-export const REAL_AIR = 0.22;          // shorter air is a bump, not a jump
-export const HARD_IMPACT = 11;         // landing impact (m/s) that's sloppy
-export const SKIER_R = 0.35;
+export const PUSH = 3.5;               // m/s push off at the summit and after a wipeout
 export const STOP_TIME = 3;            // s stalled on flat ground before the trip back up
 export const FLAT = 0.06;              // too gentle to restart by pointing downhill
 export const EDGE_MARGIN = 150;        // m from the map edge before the trip back up
 
-// ---------- Momentum physics ----------
+// ---------- Skiing ----------
 // One velocity carries everything; nothing clamps it to the fall line, so you can carve uphill until you stall.
-// ASSIST is the arcade layer on top.
-export const MO = {
-  DRAG: 0.0045,                 // per (m/s)^2 standing (75 kg skier)
+// Steering asks for a share of the tightest turn you can hold: radius = max(R_MIN, v^2 / grip). Goldie leans to balance
+// the turn, so full steer is a clean carve at the grip limit. Carving costs speed; slow, the skis pivot; brake + steer
+// is a skidded turn. Thinner air at altitude lowers drag, and wax glides better once moving.
+export const SKI = {
+  // turning
+  R_MIN: 7,                     // m: tightest carve
+  LAT_GRIP: 1.4,                // sideways grip = snow grip x this...
+  GRIP_ASSIST: 1.1,             // ...x this arcade bonus (1.8 g groomed, 1.2 g powder)
+  TUCK_GRIP: 0.6,               // tucked, less edge grip...
+  TUCK_TURN: 0.5,               // ...and the tightest turn is twice as wide
+  CLEAN: 0.92,                  // share of grip full steer asks for
+  BITE: 1.15,                   // a held lean can bend the ski this much past R_MIN as the turn slows
+  LEAN_T: 0.22,                 // s: body lean lag behind the stick
+  EDGE_FULL: 1.1,               // rad of edge that counts as fully on edge (the carve sound)
+  PIVOT: 2.4,                   // rad/s pivot at full steer, standing still...
+  PIVOT_V: 3,                   // ...divided by (1 + speed / 3)
+  SKID_TURN: 2.6,               // rad/s extra pivot in a skidded turn
+  PATH_EASE: 0.3,               // share of the gap the smoothed path turn rate closes each step (spin off a lip, bank)
+  // speed
+  DRAG: 0.0045,                 // per (m/s)^2 standing (75 kg skier), at sea level...
   TUCK_DRAG: 0.0024,            // ...and tucked
+  AIR_SCALE: 8500,              // m: drag x exp(-altitude / AIR_SCALE)
+  FRIC_REST: 1.2,               // x the snow's friction at rest...
+  FRIC_FAST: 0.6,               // ...easing toward this at speed...
+  GLIDE: 3,                     // ...over this many m/s
+  CREEP_V: 2,                   // m/s: below this, friction never holds more than...
+  CREEP: 0.8,                   // ...this share of the slope's pull, so she always creeps off a slope
+  STALL_V: 0.3,                 // m/s: below this she slides only along her skis
+  SKID: 0.55,                   // speed lost to sideways slip, share of normal force
+  BRAKE: 8.5,                   // m/s^2 hockey stop
+  SKID_BRAKE: 2.5,              // m/s^2 braking in a skidded turn (instead of BRAKE)
+  CAP: 34,                      // m/s: past this...
+  CAP_DRAG: 0.25,               // ...an arcade drag of this x (speed - CAP)^2 holds the top speed
+  // poling: reach, plant, crunch, follow-through; the shove lands while the poles are planted
   POLE: 1.7,                    // m/s per double-pole push from a standstill...
   POLE_MAX: 17.88,              // ...fading to zero at this speed (40 mph); at or above it she doesn't pole at all
-  POLE_T: 0.5,                  // s for one push (reach, plant, crunch, follow-through) from a standstill...
+  POLE_T: 0.5,                  // s for one push from a standstill...
   POLE_T_V: 0.035,              // ...plus this per m/s she is going (1.13 s at 40 mph)
+  POLE_PHASES: [0.30, 0.12, 0.30, 0.28], // share of a push in each pose
+  // jumping
   OLLIE_MIN: 3.0,               // m/s pop from a tap...
   OLLIE_MAX: 5.5,               // ...up to this after OLLIE_CHARGE s of loading
   OLLIE_CHARGE: 0.5,
   OLLIE_UP: 0.4,                // share of the pop straight up rather than off the slope
+  POP_COOLDOWN: 0.15,           // s between ollies; counts down in the air too, so landing doesn't wait
+  TAKEOFF_MARGIN: 0.0005,       // m per step a crest must drop away before it launches you
+  // in the air
+  AIR_G: 1.15,                  // x gravity: arcade hang time
   SPIN_IN: 7,                   // rad/s^2: steering in the air torques the spin
-  SPIN_TUCK: 1.6,
-  SPIN_DAMP: 0.4,               // spin lost per second with no steer
+  SPIN_TUCK: 1.6,               // x spin rate tucked
+  SPIN_DAMP: 0.4,               // spin lost per second with no steer...
+  SPIN_SETTLE: 2,               // ...and below this rad/s...
+  SPIN_SETTLE_DAMP: 3,          // ...this much more, so a slow spin settles
   FLIP_IN: 5,                   // rad/s^2: up/down in the air torques a flip (up = front flip), and it carries on
   FLIP_DAMP: 0.4,               // flip lost per second with nothing held
+  // landing: keeps the momentum along the slope and absorbs only the part into the snow
+  REAL_AIR: 0.22,               // s: shorter air is a bump, not a jump...
+  REAL_DROP: 0.5,               // ...unless she dropped more than this (m)
+  CLEAN_MISS: 25,               // degrees between skis and travel that still lands clean
+  MISS_MIN_V: 2,                // m/s: slower than this, the angle doesn't count
+  HARD_IMPACT: 11,              // m/s landing impact that's sloppy
+  SLOPPY_KEEP: 0.4,             // a sloppy landing keeps at least this share of her speed
+  LAND_CLEAN_T: 0.25,           // s of landing pose, clean...
+  LAND_SLOPPY_T: 0.45,          // ...and sloppy
 };
-export const ASSIST = { grip: 1.2, cap: 34, capDrag: 0.25, airG: 1.15, clean: 25 };
-// ---------- Carve physics ----------
-// Steering asks for a share of the tightest turn you can hold: radius = max(R_MIN, v^2 / grip). Goldie leans to balance
-// the turn, so full steer is a clean carve at the grip limit. Carving costs speed; slow, the skis pivot; brake + steer
-// is a skidded turn. Thinner air at altitude lowers drag, and wax glides better once moving.
-export const CV = {
-  R_MIN: 7,                     // m: tightest carve
-  LAT_GRIP: 1.4,                // sideways grip = snow grip x this (1.6 g groomed, 1.05 g powder)
-  CLEAN: 0.92,                  // share of grip full steer asks for
-  PIVOT: 2.4,                   // rad/s pivot at full steer, standing still...
-  PIVOT_V: 3,                   // ...divided by (1 + speed / 3)
-  SKID_TURN: 2.6,               // rad/s extra pivot in a skidded turn
-  SKID_BRAKE: 2.5,              // m/s^2 extra braking in a skidded turn
-  TUCK_TURN: 0.5,               // tucked, the tightest turn is twice as wide
-  DRAG: MO.DRAG, TUCK_DRAG: MO.TUCK_DRAG, // sea-level drag (same as MO)...
-  AIR_SCALE: 8500,              // ...times exp(-altitude / AIR_SCALE)
-  GLIDE: 3,                     // m/s: friction runs from 1.2x the snow's figure at rest
-                                // toward 0.6x at speed
-  LEAN_T: 0.22,                 // s: body lean lag behind the stick
+// Moguls: the knees soak up bumps.
+export const KNEE = {
+  REACH: 0.35,                  // m the legs can stretch below standing...
+  BEND: 0.45,                   // ...and bend above it
+  T: 0.3,                       // s for them to settle back
+  SOAK: 0.15,                   // share of her speed lost per radian the snow under her turns over a bump
+};
+// Rails and boxes (Jack 2026-11-11: A2, B1, C1). She locks on when her feet come within LOCK m of a rail's line (or a
+// box's top) at its height, moving along it, and keeps whatever way she faced. Her angle is her balance: steady with
+// skis across or along the rail, wobbling in between; held off steady too long and she slips off the side.
+export const GRIND = {
+  LOCK: 0.15,                   // m from the rail's line (boxes: from the edge of the top) and above its top
+  BELOW: 0.25,                  // m her feet may already be under the top (skiing up the ramp onto it)
+  MIN_V: 1.5,                   // m/s along the rail to lock on
+  MU: 0.06,                     // friction on the metal, x g
+  STEADY: 15,                   // degrees off across/along that stays steady
+  TIP: 2.4,                     // balance lost per second at 45 degrees off (falls at 1), scaled from STEADY
+  RECOVER: 1.5,                 // balance won back per second while steady
+  SLIP: 1.5,                    // m/s sideways she slips off with
+  STOP_V: 0.3,                  // m/s: slower than this she drops off
+  CD: 0.3,                      // s before she can lock on again after leaving
+  RISE_V: 0.5,                  // m/s: still climbing faster than this in the air, she can't lock on yet
 };
 export const physics = { crashes: false, shapes: false, world: false };
 // ---------- Collision shapes and bails ----------
 // Goldie is a capsule (hits walls and boxes) on a thin ski plate (meets the snow). A square hit, a sideways landing
 // or a huge drop bails her: both shapes become one flat box that tumbles until it settles. Off by default (Tab: Crashes).
 export const BODY = { R: 0.35, H: 1.7, PLATE_L: 1.7, PLATE_W: 0.3 };
+export const HIT = {
+  SWEEP: 0.15,                  // m between checks along a step, so fast skiers can't tunnel
+  WALL: 0.7,                    // a push-out steeper than this (|y| of its direction) is a box top, not a wall
+  SCRUB: 0.5,                   // share of her speed a square wall hit costs (glancing ones less)
+  KNOCK: 1,                     // m/s into a trunk that is a knock, not a brush...
+  KNOCK_KEEP: 0.3,              // ...keeping this share of her speed
+  PINNED_V: 1,                  // m/s: stopped against something slower than this...
+  SLIDE_OFF: 1.2,               // ...she eases round its downhill side at this speed
+  TRUNK_TOP: 0.8,               // share of a tree's height its trunk blocks (above, she flies over)
+};
 export const BAIL = {
   HIT: 9,                       // m/s into a wall or trunk that bails (about 20 mph)
   MISS: 70,                     // degrees between skis and travel on landing that bails
   IMPACT: 16,                   // m/s landing impact that bails (about a 13 m drop)
   FLIP: 45,                     // degrees off upright (mid-flip) on landing that bails
   L: 1.8, W: 0.6, T: 0.25,      // body box: length, width, thickness
-  MU: 0.7,
-  E: 0.15,
+  MU: 0.7,                      // tumble friction on the snow
+  E: 0.15,                      // tumble bounce
+  SUB: 3,                       // tumble steps per physics step
+  SPIN_DAMP: 0.3,               // spin lost per second tumbling...
+  CONTACT_DAMP: 1.2,            // ...and more while touching the snow
+  WALL_R: 0.35,                 // m: ball for the tumbling box against walls...
+  WALL_E: 0.2,                  // ...bouncing off them this much
+  SETTLE_V: 0.6, SETTLE_W: 1,   // m/s and rad/s: slower than both while touching...
+  SETTLE_T: 0.5,                // ...for this long, after at least...
+  MIN_T: 1,                     // ...this long, she gets up
   MAX: 6,                       // s before she gets up on any slope
+  // how she's thrown: off a wall she bounces back, keeping a share of her speed, and flips backward; a bad landing
+  // pitches her forward and rolls her toward her slide
+  WALL_BOUNCE: 0.25, WALL_KEEP: 0.6,
+  WALL_FLIP: 0.45, WALL_FLIP_MIN: 2, WALL_FLIP_MAX: 9,      // rad/s per m/s of hit
+  PITCH: 0.35, PITCH_MIN: 2, PITCH_MAX: 8,                 // rad/s per m/s of slide
+  ROLL: 0.2, ROLL_MIN: 0.5, ROLL_MAX: 5,
+  WOBBLE: 2,                    // rad/s of random yaw
 };
 
 // ---------- The mountain ----------

@@ -141,14 +141,14 @@ export function solidsAt(x, z) {
   }
   return solidGrid.get(cellKey(Math.floor(x / SOLID_CELL), Math.floor(z / SOLID_CELL))) || NO_SOLIDS;
 }
-function solidTop(x, z, out) {
+function solidTop(x, z, out, feet) {
   for (const b of solidsAt(x, z)) {
     const dx = x - b.x, dz = z - b.z;
     if (Math.abs(dx) > b.hx + b.hz || Math.abs(dz) > b.hx + b.hz) continue;
     const u = b.c * dx - b.s * dz, v = b.s * dx + b.c * dz;
     if (Math.abs(u) > b.hx || Math.abs(v) > b.hz) continue;
     const top = b.y + b.hy;
-    if (top > out.h && state.solidY >= top - 0.4) { out.h = top; out.gx = 0; out.gz = 0; }
+    if (top > out.h && feet >= top - 0.4) { out.h = top; out.gx = 0; out.gz = 0; }
   }
   return out;
 }
@@ -162,7 +162,7 @@ export const BRIDGES = ((RUN_DATA && RUN_DATA.bridges) || []).map(([q, hw, t, kx
   const xs = P.map((p) => p.x), zs = P.map((p) => p.z);
   return { P, hw, t, kx, arch, bx0: Math.min(...xs) - hw, bx1: Math.max(...xs) + hw, bz0: Math.min(...zs) - hw, bz1: Math.max(...zs) + hw };
 });
-function bridgeTop(x, z, out) {
+function bridgeTop(x, z, out, feet) {
   for (const b of BRIDGES) {
     if (x < b.bx0 || x > b.bx1 || z < b.bz0 || z > b.bz1) continue;
     let best = 1e9, y = 0, gx = 0, gz = 0;
@@ -171,7 +171,7 @@ function bridgeTop(x, z, out) {
       const t = clamp(((x - p.x) * dx + (z - p.z) * dz) / L2, 0, 1), ex = x - p.x - t * dx, ez = z - p.z - t * dz, d = ex * ex + ez * ez;
       if (d < best) { best = d; y = p.y + t * (q.y - p.y); const s = (q.y - p.y) / L2; gx = dx * s; gz = dz * s; }
     }
-    if (best > b.hw * b.hw || y < out.h || state.solidY < y - 0.5) continue;
+    if (best > b.hw * b.hw || y < out.h || feet < y - 0.5) continue;
     out.h = y; out.gx = gx; out.gz = gz;
   }
   return out;
@@ -211,7 +211,7 @@ const MOGUL_AT = [                                             // centre, length
 const MOGUL = { h: 0.8, wave: 5, fade: 6 };                    // m: bump height, spacing along a row, edge fade
 export const KICK_LIP = 1.2;                                          // m of mat up to the lip
 export const KICKERS = [];
-export const GROUND_ADD = [];                                         // more shaped snow added in sample(): fn(x, z, out)
+export const GROUND_ADD = [];                                         // more shaped snow added in sample(): fn(x, z, out, feet)
 {
   const kB = { h: 0, gx: 0, gz: 0 };
   // fall line averaged over 20 m
@@ -290,7 +290,9 @@ function addKick(x, z, out) {
   }
   return out;
 }
-export function sample(x, z, out = samp) {
+// The ground at x, z: height and slope. Box tops, bridge decks and rail tops count only for a body whose feet are at
+// height `feet` (from above); without it, only the snow.
+export function sample(x, z, out = samp, feet = null) {
   const st = STATIONS.length ? stationAt(x, z) : null;
   if (!st) sampleBase(x, z, out);
   else {
@@ -298,11 +300,11 @@ export function sample(x, z, out = samp) {
     out.h = h; out.gx = (stationH(st, x + E, z) - h) / E; out.gz = (stationH(st, x, z + E) - h) / E;
   }
   if (KICKERS.length) addKick(x, z, out);
-  for (const f of GROUND_ADD) f(x, z, out);
-  if (BRIDGES.length && state.solidY !== null) bridgeTop(x, z, out);
-  return state.solidY !== null && SOLIDS.length ? solidTop(x, z, out) : out;
+  for (const f of GROUND_ADD) f(x, z, out, feet);
+  if (BRIDGES.length && feet !== null) bridgeTop(x, z, out, feet);
+  return feet !== null && SOLIDS.length ? solidTop(x, z, out, feet) : out;
 }
-export const groundY = (x, z) => sample(x, z, { h: 0, gx: 0, gz: 0 }).h;
+export const groundY = (x, z, feet = null) => sample(x, z, { h: 0, gx: 0, gz: 0 }, feet).h;
 export function normalFrom(s, out) {
   return out.set(-s.gx, 1, -s.gz).normalize();
 }

@@ -215,7 +215,7 @@ function setTops() {
 }
 setTops();
 // v: m across, toward the fall line's left; a wall rises tilt m across its width
-// every jib but the wall ride can be ground (Jack C1): play.js locks her onto these
+// every jib but the wall ride can be ground (Jack C1): skier.js locks her onto these
 export const RAILS = tops.filter((t) => t.jib.kind !== 'wall');
 export const railY = (t, u) => topY(t, u);
 const topY = (t, u, v = 0) => t.y0 + (t.y1 - t.y0) * u / t.len + t.rise(u / t.len) + (t.tilt ? t.tilt * (v + t.hw) / (2 * t.hw) : 0);
@@ -227,18 +227,18 @@ for (const p of [[CULVERT.c[0] - cR, CULVERT.c[1] - cR], [CULVERT.c[0] + cR, CUL
 for (const t of tops) for (const [x, z] of [[t.x, t.z], [t.x + t.fx * t.len, t.z + t.fz * t.len]]) {
   tB.x0 = Math.min(tB.x0, x - 5); tB.x1 = Math.max(tB.x1, x + 5); tB.z0 = Math.min(tB.z0, z - 5); tB.z1 = Math.max(tB.z1, z + 5);
 }
-GROUND_ADD.push((x, z, out) => {
-  if (state.solidY === null || x < tB.x0 || x > tB.x1 || z < tB.z0 || z > tB.z1) return;
+GROUND_ADD.push((x, z, out, feet) => {
+  if (feet === null || x < tB.x0 || x > tB.x1 || z < tB.z0 || z > tB.z1) return;
   for (const t of tops) {
     const dx = x - t.x, dz = z - t.z, u = dx * t.fx + dz * t.fz, v = dz * t.fx - dx * t.fz;
     if (u < 0 || u > t.len || Math.abs(v) > t.hw) continue;
     const y = topY(t, u, v), g = (topY(t, Math.min(t.len, u + 0.2), v) - topY(t, Math.max(0, u - 0.2), v)) / 0.4, gv = t.tilt / (2 * t.hw);
-    if (y <= out.h || state.solidY < y - 0.5) continue;
+    if (y <= out.h || feet < y - 0.5) continue;
     out.h = y; out.gx = t.fx * g - t.fz * gv; out.gz = t.fz * g + t.fx * gv;
   }
   if (inCulvert(x, z)) {
     const y = capY(x, z), E = 0.3;
-    if (y <= out.h || state.solidY < y - 0.5) return;
+    if (y <= out.h || feet < y - 0.5) return;
     out.h = y; out.gx = (capY(x + E, z) - y) / E; out.gz = (capY(x, z + E) - y) / E;
   }
 });
