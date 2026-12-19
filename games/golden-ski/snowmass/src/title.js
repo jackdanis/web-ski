@@ -4,10 +4,10 @@
 import { state } from './state.js';
 
 const el = document.getElementById('title');
-const ART = [252, 170 + 20];   // art pixels, plus room for the prompt
+const ART = [252, 175 + 20];   // art pixels, plus room for the prompt
 
 function fit() {
-  let px = Math.min(window.innerWidth * 0.92 / ART[0], window.innerHeight * 0.8 / ART[1]);
+  let px = Math.min(window.innerWidth * 0.92 / ART[0], window.innerHeight * 0.85 / ART[1]);
   if (px >= 2) px = Math.floor(px);   // whole-pixel steps when there is room
   el.style.setProperty('--px', px);
 }

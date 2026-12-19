@@ -150,7 +150,7 @@ html, body {
 .notes-panel li { padding: 2px 0; }
 .notes-panel li span { word-break: break-word; }
 .notes-panel li button { margin-left: 6px; padding: 0 5px; }
-/* Title screen (src/title.js). Art is laid out in its own pixels (252 x 170) and scaled by --px, kept crisp. */
+/* Title screen (src/title.js). Art is laid out in its own pixels (252 x 175) and scaled by --px, kept crisp. */
 @font-face { font-family: 'Press Start 2P'; src: url('assets/title/PressStart2P-Regular.ttf'); }
 #title {
   --px: 3;
@@ -166,20 +166,14 @@ html, body {
 }
 #title.loading { background: none; }   /* the navy fade is the backdrop while loading */
 #title.out { opacity: 0; pointer-events: none; }
-#title .art { position: relative; width: calc(252px * var(--px)); height: calc(170px * var(--px)); }
+#title .art { position: relative; width: calc(252px * var(--px)); height: calc(175px * var(--px)); }
 #title img { position: absolute; image-rendering: pixelated; }
 #title .logo { left: calc(12px * var(--px)); top: calc(8px * var(--px)); width: calc(228px * var(--px)); height: auto; transition: top .6s ease; }
-#title.loading .logo { top: calc(56px * var(--px)); }
+#title.loading .logo { top: calc(58px * var(--px)); }
 #title .goldie {
-  left: calc(86px * var(--px)); top: calc(36px * var(--px));
-  width: calc(108px * var(--px)); height: auto;
-  animation: title-bob 3.2s ease-in-out infinite alternate;
+  left: calc(98px * var(--px)); top: calc(35px * var(--px));   /* helmet just over the bottom of the K and I */
+  width: calc(101px * var(--px)); height: auto;
   transition: opacity .6s ease;
-}
-/* back and forth along the title's rise */
-@keyframes title-bob {
-  from { transform: translate(calc(-5px * var(--px)), calc(0.7px * var(--px))); }
-  to { transform: translate(calc(5px * var(--px)), calc(-0.7px * var(--px))); }
 }
 #title .press {
   margin: calc(4px * var(--px)) 0 0;
