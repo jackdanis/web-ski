@@ -12,21 +12,21 @@ const GAIT = {
     hip: [[0, 22], [0.12, 20], [0.3, 6], [0.5, -10], [0.6, -6], [0.72, 10], [0.87, 24], [1, 22]],
     knee: [[0, 4], [0.15, 16], [0.4, 4], [0.6, 36], [0.72, 55], [0.87, 25], [1, 4]],
     foot: [[0, 10], [0.1, 0], [0.48, -4], [0.6, -18], [0.7, -6], [0.88, 2], [1, 10]],
-    lean: 0.04, B: 18, elbow: 20, twist: 5,
+    lean: 0.04, B: 16, elbow: 6, bend: 4, twist: 4,   // arms hang and sway at her sides (Jack)
   },
   // TOTK run (Jack's clip): nearly upright, hands low and relaxed, moderate heel lift
   run: {
     hip: [[0, 26], [0.2, 8], [0.4, -12], [0.55, 2], [0.75, 30], [0.9, 30], [1, 26]],
     knee: [[0, 18], [0.15, 36], [0.4, 14], [0.55, 50], [0.7, 78], [0.87, 40], [1, 18]],
     foot: [[0, 4], [0.15, 0], [0.4, -24], [0.6, -12], [0.85, 0], [1, 4]],
-    lean: 0.15, B: 26, elbow: 70, twist: 8,
+    lean: 0.15, B: 26, elbow: 70, bend: 10, twist: 8,
   },
   // TOTK sprint: leans well forward, arms pumping, long stride
   sprint: {
     hip: [[0, 34], [0.18, 6], [0.35, -16], [0.55, 18], [0.75, 48], [0.9, 42], [1, 34]],
     knee: [[0, 22], [0.15, 40], [0.35, 18], [0.55, 80], [0.7, 96], [0.88, 50], [1, 22]],
     foot: [[0, -4], [0.35, -30], [0.6, -18], [0.9, -4], [1, -4]],
-    lean: 0.5, B: 55, elbow: 90, twist: 12,
+    lean: 0.5, B: 55, elbow: 90, bend: 10, twist: 12,
   },
 };
 // ski boots: stiff ankles (Jack D1: BOTW stride, a bit heavier)
@@ -48,7 +48,7 @@ function gaitPose(g, phase) {
   const L = leg(phase), R = leg(phase + 0.5);
   const arm = (off, sx) => {
     const a = -G.B * r * Math.sin(t + off);                             // opposite the leg on the same side
-    const e = (G.elbow + 10 * Math.max(0, Math.sin(t + off + Math.PI))) * r;
+    const e = (G.elbow + G.bend * Math.max(0, Math.sin(t + off + Math.PI))) * r;
     return { arm: V(sx * 0.18, -Math.cos(a), Math.sin(a)), fore: V(sx * 0.12, -Math.cos(a + e), Math.sin(a + e)) };
   };
   const aL = arm(0, 1), aR = arm(Math.PI, -1);
