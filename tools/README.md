@@ -40,7 +40,7 @@ walked along the run edges); rerun it after the runs move, then `export.py`.
    charge_1,charge_2,charge_3,grind 0,22.5,...,180 0,12,45 <outdir>`, then
    `PAL=<goldie_body.png> PALADD=34,44,96 python3 goldie/sheet3.py <outdir> <out> 1024 goldie_trick`.
 5. On-foot legs and upper body (`assets/sprites/goldie_legs*`, `goldie_upper*`): `node goldie/runfoot.js <model.glb>
-   walk0,...,walk7,run0,...,sprint7,idle 0,22.5,...,180 12 <outdir>` renders each gait frame split in two (gait
+   walk0,...,walk11,run0,...,sprint11,idle,jump_crouch,jump_air,jump_land 0,22.5,...,180 12 <outdir>` renders each gait frame split in two (gait
    keyframes in `walkpose.js`; jacket and gloves go to upper, pants and boots to legs), then
    `python3 goldie/despeck.py <outdir>/legs <outdir>/upper` drops stray triangles, then for each layer
    `PAL=<goldie_body.png> python3 goldie/sheet3.py <outdir>/legs <out> 1024 goldie_legs` (and `upper`).

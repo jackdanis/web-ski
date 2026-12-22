@@ -8,7 +8,7 @@ Sunnyside. What's in the game and what comes next is in the
 - Controls: arrows or WASD steer, Up/W poles, Down/S brakes, Shift tucks, hold Space to load an ollie.
 - On foot: E (or the Skis off button on a phone) takes the skis off and puts them back on. Arrows or WASD run the way the
   camera looks, Shift sprints, Ctrl walks; drag the mouse to turn the camera. Phone: drag on the left is the stick (short
-  walks, longer runs, full sprints), drag on the right turns the camera.
+  walks, longer runs, full sprints), drag on the right turns the camera. Space (or a quick tap) jumps.
   On phones, drag to steer, swipe down to pole, swipe up to brake. M or a two-finger tap opens the map.
 - Tab menu (three-finger tap on phones), for testing: Freecam, Crashes (off by default), collision shapes, Sound, speed
   readout (mph and frame rate), perf stats, pixel look, detailed runs (2 m), Noon / Golden hour / Night / Storm, and

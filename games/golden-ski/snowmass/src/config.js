@@ -115,8 +115,9 @@ export const FOOT = {
     sprint: { V: 6.3, STRIDE: 3.5 },
   },
   STICK_RUN: 0.45, STICK_SPRINT: 0.9,   // drag past these shares of a full drag runs, then sprints
-  ACCEL: 14,                    // m/s per s up to the gait's speed...
-  DECEL: 20,                    // ...and down to it, or to a stop
+  ACCEL: 9,                     // m/s per s up to the gait's speed (about half a second to a run)...
+  DECEL: 20,                    // ...down to a slower gait's...
+  STOP: 12,                     // ...and to a stop with the stick let go (a short run-out, longer from a sprint)
   TURN: 11,                     // rad/s she turns toward the stick (about 630 degrees a second)
   SKID_ANGLE: 120,              // degrees: reversing more than this skids first (BOTW TurnEnableDirSub)
   SKID_V: 3,                    // m/s: slower than this she just turns round
@@ -125,6 +126,14 @@ export const FOOT = {
   CLIMB_MAX: 50,                // degrees: steeper snow than this she can't stand on and slides down (BOTW ClimbEnableAngle)
   SLIDE: 6,                     // m/s per s she slides down snow that steep
   STEP_DOWN: 0.6,               // m the snow may drop away in one step and she still keeps her feet on it; more, she falls
+  // how she leans (drawn only): into turns like a runner (balancing the turn, up to TURN_LEAN), forward as she speeds
+  // up and back as she slows (PITCH_LEAN rad per m/s per s, up to PITCH_MAX)
+  TURN_LEAN: 15, PITCH_LEAN: 0.012, PITCH_MAX: 0.14, LEAN_EASE: 10,
+  // jump (Jack A1, D1): a 1 m hop that carries her speed, so running jumps go further; in the air she keeps a third of
+  // her control (BOTW keeps Link's air speed low too)
+  JUMP_H: 1, AIR_CONTROL: 1 / 3,
+  LAND_T: 0.2,                  // s of the bent-knee landing after more than...
+  LAND_AIR: 0.25,               // ...this long in the air
 };
 export const physics = { crashes: false, shapes: false, world: false };
 // ---------- Collision shapes and bails ----------

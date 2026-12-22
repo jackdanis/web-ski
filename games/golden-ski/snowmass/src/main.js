@@ -351,13 +351,20 @@ function drawSkier(p, riding, dY) {
     skis.position.copy(foot).addScaledVector(n, 0.012 + 0.15 * Math.sin(Math.abs(e)));
   }
 }
-// On foot: legs and upper body, two cards from the gait sheets (walk0..7, run0..7, sprint0..7, idle; drawn at a 12
-// degree tilt only, stretched to the real camera height). The upper body follows the legs' frame. Her far side is the
-// near side mirrored, with the feet swapped: half a stride on.
+// On foot: legs and upper body, two cards from the gait sheets (walk0..11, run0..11, sprint0..11, idle, and the jump:
+// jump_crouch, jump_air, jump_land; drawn at a 12 degree tilt only, stretched to the real camera height). The upper
+// body follows the legs' frame. Her far side is the near side mirrored, with the feet swapped: half a stride on.
+// The cards lean with her: into turns (sk.lean) and forward or back as her speed changes (sk.pitch).
 const FOOT_CARDS = [[skierMesh, skierMat, GOLDIE_LEGS, goldieLegsT, goldieLegsN], [upperMesh, upperMat, GOLDIE_UPPER, goldieUpperT, goldieUpperN]];
+function footPose() {
+  if (!sk.grounded) return sk.vel.y > 0 && sk.airTime < 0.1 ? 'jump_crouch' : 'jump_air';
+  if (sk.landT > 0) return 'jump_land';
+  return sk.gait ? sk.gait + Math.floor(sk.stride * 12) % 12 : 'idle';
+}
 function drawFoot(p, dY) {
   bodyF.set(Math.sin(heading), 0, -Math.cos(heading));
   bodyR.crossVectors(bodyF, UP);
+  bodyU.copy(UP).multiplyScalar(Math.cos(sk.lean) * Math.cos(sk.pitch)).addScaledVector(bodyR, Math.sin(sk.lean)).addScaledVector(bodyF, Math.sin(sk.pitch)).normalize();
   foot.set(p.x, p.y + dY, p.z);
   camera.updateMatrixWorld();
   cardZ.setFromMatrixColumn(camera.matrixWorld, 2);
@@ -365,8 +372,11 @@ function drawFoot(p, dY) {
   const side = camD.dot(bodyR), mirror = side < 0;
   const yaw = SHEET_YAWS[Math.round(Math.atan2(Math.abs(side), -camD.dot(bodyF)) * DEG / 22.5)];
   const elev = Math.asin(clamp(camD.y, -1, 1)) * DEG, k = Math.cos(clamp(elev, 0, 60) / DEG) / Math.cos(12 / DEG);
-  const i = Math.floor(sk.stride * 8) % 8, pose = sk.gait ? sk.gait + (mirror ? (i + 4) % 8 : i) : 'idle';
-  cardU.copy(UP).addScaledVector(cardZ, -cardZ.y);
+  let pose = footPose();
+  const m = mirror && /^(walk|run|sprint)(\d+)$/.exec(pose);
+  if (m) pose = m[1] + (+m[2] + 6) % 12;
+  // the card faces the camera and turns in the screen so its up follows her lean
+  cardU.copy(bodyU).addScaledVector(cardZ, -bodyU.dot(cardZ));
   if (cardU.lengthSq() < 1e-6) cardU.setFromMatrixColumn(camera.matrixWorld, 1);
   cardU.normalize();
   cardR.crossVectors(cardU, cardZ).normalize();

@@ -25,13 +25,14 @@ export const sk = {
                                       // (+) or stretched (-), and her body's smoothed bump height
   gait: null, stride: 0, slideV: 0,   // on foot: 'walk' | 'run' | 'sprint' (null standing), where her legs are in a
                                       // stride (0..1), and m/s sliding down snow too steep to stand on
+  pitch: 0,                           // on foot: her drawn lean forward (rad), as she speeds up (+) or slows (-)
 };
 // what placing her resets
 const FRESH = {
   grounded: true, airTime: 0, airMax: 0, popCD: 0, crashed: false, crashT: 0, landT: 0, skid: 0, stopT: 0,
   edge: 0, spin: 0, yawRate: 0, charge: 0, poleP: -1, poleQ: false, grind: null, grindCD: 0, flip: 0, flipRate: 0,
   edgeA: 0, latA: 0, kappa: 0, lean: 0, knee: 0, crouch: 0, bodyY: 0,
-  mode: 'ski', gait: null, stride: 0, slideV: 0,   // placed anywhere (summit, lift top), she has her skis on
+  mode: 'ski', gait: null, stride: 0, slideV: 0, pitch: 0,   // placed anywhere (summit, lift top), she has her skis on
 };
 export const UP = new THREE.Vector3(0, 1, 0);
 const tmpN = new THREE.Vector3(), tmpF = new THREE.Vector3(), tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3();

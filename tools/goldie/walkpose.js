@@ -1,6 +1,6 @@
 // TOTK reference (Jack's clip, 2026-12-19): run nearly upright, hands low and relaxed, moderate heel lift; sprint leans
 // well forward with arms pumping and a long stride.
-// On-foot gait cycles for the two-layer sprites: walk, run and sprint, 8 phases each (phase 0 = left foot strikes).
+// On-foot gait cycles for the two-layer sprites: walk, run and sprint, 12 phases each (phase 0 = left foot strikes).
 // Legs and upper body render as separate layers (setPart): the jacket hem overlaps the pants, so the upper layer drawn
 // on top hides the seam. Frames are centred on the hips, not the feet, so a gait cycle doesn't slide on the card.
 // Body frame: x = her left, y = up, z = forward.
@@ -60,10 +60,23 @@ function gaitPose(g, phase) {
     pole: [V(0, -1, 0), V(0, -1, 0)], skiYaw: [0, 0],
   };
 }
-for (const g in GAIT) for (let i = 0; i < 8; i++) POSES[`${g}${i}`] = gaitPose(g, i / 8);
+for (const g in GAIT) for (let i = 0; i < 12; i++) POSES[`${g}${i}`] = gaitPose(g, i / 12);   // 12 frames a stride
 POSES.idle = gaitPose('walk', 0.3);
 POSES.idle.thigh = [V(0.07, -1, 0.02), V(-0.07, -1, 0.02)]; POSES.idle.shin = [V(0, -1, 0), V(0, -1, 0)]; POSES.idle.footPitch = [0, 0];
 POSES.idle.arm = [V(0.2, -1, 0.05), V(-0.2, -1, 0.05)]; POSES.idle.fore = [V(0.15, -1, 0.35), V(-0.15, -1, 0.35)]; POSES.idle.look = 0;
+
+// The jump (Jack A1 C1): crouch to take off, legs tucked in the air (one higher, as Link does), knees bent on landing.
+// thigh/shin from hip angle (+ forward) and knee bend, degrees; arms as body-frame directions (x her left).
+const legAt = (sx, hip, knee) => { const r = Math.PI / 180, th = hip * r, k = knee * r; return [V(sx * 0.06, -Math.cos(th), Math.sin(th)), V(0, -Math.cos(th - k), Math.sin(th - k))]; };
+function jumpPose(lean, L, R, arm, fore) {
+  const p = gaitPose('walk', 0), a = legAt(1, ...L), b = legAt(-1, ...R);
+  Object.assign(p, { torso: V(0, 1, lean), head: V(0, 1, lean * 0.3), thigh: [a[0], b[0]], shin: [a[1], b[1]], footPitch: [-6, -6], look: 0,
+    arm: [V(arm[0], arm[1], arm[2]), V(-arm[0], arm[1], arm[2])], fore: [V(fore[0], fore[1], fore[2]), V(-fore[0], fore[1], fore[2])] });
+  return p;
+}
+POSES.jump_crouch = jumpPose(0.6, [48, 85], [44, 80], [0.2, -0.85, -0.45], [0.15, -0.9, -0.2]);
+POSES.jump_air = jumpPose(0.2, [70, 100], [-12, 45], [0.6, -0.5, 0.3], [0.45, -0.25, 0.6]);
+POSES.jump_land = jumpPose(0.5, [42, 78], [38, 72], [0.35, -0.55, 0.55], [0.25, -0.35, 0.8]);
 
 // no skis or poles on foot; frames centred on the hips (x, z), feet on the snow (y)
 const _gpose = window.pose;

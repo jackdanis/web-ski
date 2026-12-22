@@ -7,7 +7,7 @@
 // in the air, dragging it up or down flips her.
 // On foot (E or the phone button takes the skis off and puts them back on): arrows or WASD move her the way the camera
 // looks, running; Shift sprints, Ctrl walks. Touch: drag on the left of the screen is the stick (a short drag walks,
-// longer runs, full sprints), drag on the right turns the camera; a mouse drag turns the camera.
+// longer runs, full sprints), drag on the right turns the camera; a mouse drag turns the camera. Space or a quick tap jumps.
 import { state } from './state.js';
 import { clamp } from './config.js';
 import { canvas } from './scene.js';
@@ -43,6 +43,7 @@ const KEYMAP = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'ri
 const STICK_PX = 80;                               // px of drag for a full push
 const stick = { id: null, x0: 0, y0: 0, x: 0, y: 0 };
 const cam = { id: null, x: 0, y: 0 };
+const tap = { id: null, t0: 0, travel: 0 };         // on foot: a quick tap with either finger jumps
 const onFoot = () => sk.mode === 'foot' && state.phase === 'skiing';
 
 export function pressJump() { pressed.jump = true; }
@@ -64,13 +65,14 @@ window.addEventListener('keydown', (e) => {
   if (e.repeat) return;
   keys.add(k);
   if (k === 'pole') pressed.poleTap = true;
+  if (k === 'jump' && onFoot()) pressed.jump = true;     // on foot she jumps on the press (on skis, on letting go)
   if (state.phase === 'ride') { if (k === 'jump') skipRide(); return; }
   if (state.phase === 'ready') wake();
   if (k === 'skis') toggleSkis();
 });
 window.addEventListener('keyup', (e) => {
   const k = KEYMAP[e.code]; if (k) keys.delete(k);
-  if (k === 'jump' && state.phase === 'skiing') pressed.jump = true;
+  if (k === 'jump' && state.phase === 'skiing' && sk.mode === 'ski') pressed.jump = true;
 });
 window.addEventListener('blur', releaseAll);
 function anchor(id, x, y, handedOver) {
@@ -87,6 +89,7 @@ canvas.addEventListener('pointerdown', (e) => {
   if (free.on) return;
   if (onFoot()) {
     canvas.setPointerCapture?.(e.pointerId);
+    Object.assign(tap, { id: e.pointerId, t0: performance.now(), travel: 0 });
     if (e.pointerType === 'mouse' || e.clientX > innerWidth * 0.55) Object.assign(cam, { id: e.pointerId, x: e.clientX, y: e.clientY });
     else Object.assign(stick, { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY });
     return;
@@ -100,6 +103,7 @@ canvas.addEventListener('pointerdown', (e) => {
   wake();
 });
 canvas.addEventListener('pointermove', (e) => {
+  if (e.pointerId === tap.id) tap.travel += Math.abs(e.movementX || 0) + Math.abs(e.movementY || 0);
   if (e.pointerId === cam.id) { orbit.dx += e.clientX - cam.x; orbit.dy += e.clientY - cam.y; orbit.t = performance.now(); cam.x = e.clientX; cam.y = e.clientY; return; }
   if (e.pointerId === stick.id) {
     stick.x = e.clientX; stick.y = e.clientY;
@@ -134,6 +138,10 @@ canvas.addEventListener('pointermove', (e) => {
   ptr.steer = clamp((ptr.x - ptr.x0) / STEER_PX, -1, 1);
 });
 function endPointer(e) {
+  if (e.pointerId === tap.id) {
+    if (e.type === 'pointerup' && onFoot() && performance.now() - tap.t0 < 220 && tap.travel < 14) pressed.jump = true;
+    tap.id = null;
+  }
   if (e.pointerId === cam.id) cam.id = null;
   if (e.pointerId === stick.id) stick.id = null;
   touches.delete(e.pointerId);

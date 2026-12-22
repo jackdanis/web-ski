@@ -22,7 +22,7 @@ export function toggleSkis() {
   if (state.phase !== 'skiing' || sk.crashed || !sk.grounded || sk.grind) return;
   const foot = sk.mode === 'ski';
   sk.mode = foot ? 'foot' : 'ski';
-  Object.assign(sk, { steer: 0, flipIn: 0, charge: 0, poleP: -1, poleQ: false, skid: 0, tuck: false, brake: false, pole: false, edge: 0, edgeA: 0, lean: 0, spin: 0, gait: null, slideV: 0, stopT: 0 });
+  Object.assign(sk, { steer: 0, flipIn: 0, charge: 0, poleP: -1, poleQ: false, skid: 0, tuck: false, brake: false, pole: false, edge: 0, edgeA: 0, lean: 0, spin: 0, gait: null, slideV: 0, pitch: 0, stopT: 0 });
   endHockeyStop();
 }
 
