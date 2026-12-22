@@ -65,18 +65,52 @@ POSES.idle = gaitPose('walk', 0.3);
 POSES.idle.thigh = [V(0.07, -1, 0.02), V(-0.07, -1, 0.02)]; POSES.idle.shin = [V(0, -1, 0), V(0, -1, 0)]; POSES.idle.footPitch = [0, 0];
 POSES.idle.arm = [V(0.2, -1, 0.05), V(-0.2, -1, 0.05)]; POSES.idle.fore = [V(0.15, -1, 0.35), V(-0.15, -1, 0.35)]; POSES.idle.look = 0;
 
-// The jump (Jack A1 C1): crouch to take off, legs tucked in the air (one higher, as Link does), knees bent on landing.
-// thigh/shin from hip angle (+ forward) and knee bend, degrees; arms as body-frame directions (x her left).
+// The jump, second pass (Jack 2026-12-21: more poses for the levels of jump, like BOTW). Three jumps by her speed at
+// take-off, each with its own rise, peak and fall, plus a long fall and three landings:
+//   hop (standing): jump_crouch, hop_rise, hop_apex, hop_fall, land_soft
+//   leap (running): leap_push, leap_rise, leap_apex, leap_fall, land_run     (_r: right leg leads, _l: left)
+//   dash (sprinting): dash_rise, dash_apex, dash_fall                        (_r / _l; shares leap_push and land_run)
+//   fall_long (off a drop, or a long time in the air), land_hard (after one)
+// Legs: [hip, knee, foot] in degrees (hip + = thigh forward, knee = bend, foot - = toes down). Arms: upper arm and
+// forearm directions in her body frame (x her left, y up, z forward), written for her LEFT arm; the right mirrors
+// unless given.
 const legAt = (sx, hip, knee) => { const r = Math.PI / 180, th = hip * r, k = knee * r; return [V(sx * 0.06, -Math.cos(th), Math.sin(th)), V(0, -Math.cos(th - k), Math.sin(th - k))]; };
-function jumpPose(lean, L, R, arm, fore) {
-  const p = gaitPose('walk', 0), a = legAt(1, ...L), b = legAt(-1, ...R);
-  Object.assign(p, { torso: V(0, 1, lean), head: V(0, 1, lean * 0.3), thigh: [a[0], b[0]], shin: [a[1], b[1]], footPitch: [-6, -6], look: 0,
-    arm: [V(arm[0], arm[1], arm[2]), V(-arm[0], arm[1], arm[2])], fore: [V(fore[0], fore[1], fore[2]), V(-fore[0], fore[1], fore[2])] });
+function jumpPose(lean, L, R, armL, foreL, armR, foreR) {
+  const p = gaitPose('walk', 0), a = legAt(1, L[0], L[1]), b = legAt(-1, R[0], R[1]);
+  armR = armR || [-armL[0], armL[1], armL[2]]; foreR = foreR || [-foreL[0], foreL[1], foreL[2]];
+  Object.assign(p, { torso: V(0, 1, lean), head: V(0, 1, lean * 0.3), thigh: [a[0], b[0]], shin: [a[1], b[1]],
+    footPitch: [L[2] || 0, R[2] || 0], look: 0,
+    arm: [V(...armL), V(...armR)], fore: [V(...foreL), V(...foreR)] });
   return p;
 }
-POSES.jump_crouch = jumpPose(0.6, [48, 85], [44, 80], [0.2, -0.85, -0.45], [0.15, -0.9, -0.2]);
-POSES.jump_air = jumpPose(0.2, [70, 100], [-12, 45], [0.6, -0.5, 0.3], [0.45, -0.25, 0.6]);
-POSES.jump_land = jumpPose(0.5, [42, 78], [38, 72], [0.35, -0.55, 0.55], [0.25, -0.35, 0.8]);
+// the same pose with left and right swapped
+function flipped(p) {
+  const m = (v) => V(-v.x, v.y, v.z), sw = (a) => [m(a[1]), m(a[0])];
+  return Object.assign({}, p, { thigh: sw(p.thigh), shin: sw(p.shin), arm: sw(p.arm), fore: sw(p.fore), footPitch: [p.footPitch[1], p.footPitch[0]], look: -p.look });
+}
+const FWD = [0.15, -0.35, 0.8], FWD_F = [0.1, 0.25, 0.8], BACK = [0.25, -0.65, -0.6], BACK_F = [0.2, -0.85, -0.45];
+const R_ = (v) => [-v[0], v[1], v[2]];
+// standing hop
+POSES.jump_crouch = jumpPose(0.6, [55, 95], [50, 90], [0.2, -0.8, -0.55], [0.15, -0.85, -0.45]);
+POSES.hop_rise = jumpPose(0.08, [6, 10, -30], [-6, 14, -30], [0.35, -0.2, 0.7], [0.3, 0.45, 0.6]);
+POSES.hop_apex = jumpPose(0.15, [58, 88, -10], [42, 72, -10], [0.75, -0.1, 0.2], [0.7, 0.2, 0.3]);
+POSES.hop_fall = jumpPose(0.08, [22, 26, -12], [8, 20, -12], [0.8, 0, 0.1], [0.75, 0.3, 0.15]);
+POSES.land_soft = jumpPose(0.5, [50, 90], [45, 85], [0.35, -0.5, 0.6], [0.25, -0.3, 0.8]);
+// long fall and the landing after it
+POSES.fall_long = jumpPose(0.02, [26, 46, -15], [8, 34, -15], [0.7, 0.3, 0.15], [0.55, 0.7, 0.2], [-0.8, 0.15, -0.1], [-0.75, 0.5, -0.05]);
+POSES.land_hard = jumpPose(0.8, [78, 128], [72, 122], [0.3, -0.75, 0.55], [0.25, -0.92, 0.35]);
+// running leap and sprint leap: right leg leads (her left arm comes forward); _l is the same flipped
+const LEAPS = {
+  leap_push: jumpPose(0.35, [-25, 10, -30], [58, 95], FWD, FWD_F, R_(BACK), R_(BACK_F)),
+  leap_rise: jumpPose(0.3, [-32, 36, -25], [58, 82, -5], FWD, FWD_F, R_(BACK), R_(BACK_F)),
+  leap_apex: jumpPose(0.2, [-42, 72, -25], [56, 50, -5], [0.6, -0.1, 0.45], [0.55, 0.15, 0.6], [-0.72, -0.1, -0.25], [-0.7, 0.1, -0.35]),
+  leap_fall: jumpPose(0.1, [-10, 52, -15], [46, 14], [0.8, -0.1, 0.2], [0.75, 0.2, 0.25]),
+  land_run: jumpPose(0.3, [-20, 62, -15], [36, 46], [0.2, -0.75, 0.45], [0.15, -0.5, 0.75], R_(BACK), R_(BACK_F)),
+  dash_rise: jumpPose(0.6, [-40, 22, -30], [62, 96, -5], FWD, FWD_F, R_(BACK), R_(BACK_F)),
+  dash_apex: jumpPose(0.45, [-52, 82, -30], [62, 44, -5], [0.2, 0.1, 0.9], [0.15, 0.3, 0.9], [-0.3, -0.45, -0.8], [-0.25, -0.6, -0.7]),
+  dash_fall: jumpPose(0.3, [-15, 62, -15], [56, 20], [0.65, 0, 0.3], [0.55, 0.3, 0.4]),
+};
+for (const k in LEAPS) { POSES[k + '_r'] = LEAPS[k]; POSES[k + '_l'] = flipped(LEAPS[k]); }
 
 // no skis or poles on foot; frames centred on the hips (x, z), feet on the snow (y)
 const _gpose = window.pose;

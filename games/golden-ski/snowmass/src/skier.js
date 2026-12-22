@@ -26,6 +26,7 @@ export const sk = {
   gait: null, stride: 0, slideV: 0,   // on foot: 'walk' | 'run' | 'sprint' (null standing), where her legs are in a
                                       // stride (0..1), and m/s sliding down snow too steep to stand on
   pitch: 0,                           // on foot: her drawn lean forward (rad), as she speeds up (+) or slows (-)
+  hop: 'hop', hopLead: 'r',           // on foot, in the air: 'hop' | 'leap' | 'dash' | 'drop', and the leading leg
 };
 // what placing her resets
 const FRESH = {

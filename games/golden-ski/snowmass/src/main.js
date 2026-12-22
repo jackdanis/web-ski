@@ -1,7 +1,7 @@
 // Rendering, the main loop and the test hooks. index.html loads this file.
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 import { state } from './state.js';
-import { BAIL, BODY, G, SKI, STEP, clamp, ease, physics, wrapAngle } from './config.js';
+import { BAIL, BODY, FOOT, G, SKI, STEP, clamp, ease, physics, wrapAngle } from './config.js';
 import { H, KICKERS, META, PCELL, POWDER, SOLIDS, aspen, cellAt, conifer, groundY, isRock, normalFrom, patchEdge, sample, sampleBase, samplePatch, surfaceAt } from './world.js';
 import { GOLDIE, GOLDIE_AIR, GOLDIE_MOVE, GOLDIE_POLE, GOLDIE_TRICK, GOLDIE_LEGS, GOLDIE_UPPER, goldieLegsN, goldieLegsT, goldieUpperN, goldieUpperT, goldieTrickN, goldieTrickT, SUN_DIR, camera, goldieAirN, goldieAirT, goldieMoveN, goldieMoveT, goldieN, goldiePoleN, goldiePoleT, goldieT, renderer, runWork, scene, sky, updateTerrain, work } from './scene.js';
 import { addBuilding, ringed, updateRings } from './buildings.js';
@@ -12,6 +12,7 @@ import { LOAD, RIDES, carrierAt, ride, ringMat } from './ride.js';
 import { applyTime, resize, setPixelLook, sunAt, updateWorld } from './atmosphere.js';
 import { AIR_ELEVS, CARVE_EDGES, FLIP_SKIS, FRAMES, MOVE_FRAMES, POLE_FRAMES, TRICK_FRAMES, SHEET_PX, SHEET_YAWS, SKIER_LIT, SPRAY_N, shadow, skiUp, skierMat, skierMesh, skis, spray, sprayPoints, upperMat, upperMesh } from './goldie.js';
 import { UP, placeSkier, sk, skiDir } from './skier.js';
+import { JUMP_V } from './foot.js';
 import { bail, leanAxis } from './collide.js';
 import { input, keys, orbit, pressJump, setTestHold, updateSkisButton } from './input.js';
 import { FREE_FAST, FREE_SPEED, debugEl, free, perf, setFreecam, speedEl } from './debug.js';
@@ -352,13 +353,22 @@ function drawSkier(p, riding, dY) {
   }
 }
 // On foot: legs and upper body, two cards from the gait sheets (walk0..11, run0..11, sprint0..11, idle, and the jump:
-// jump_crouch, jump_air, jump_land; drawn at a 12 degree tilt only, stretched to the real camera height). The upper
+// the jump poses, see footPose; drawn at a 12 degree tilt only, stretched to the real camera height). The upper
 // body follows the legs' frame. Her far side is the near side mirrored, with the feet swapped: half a stride on.
 // The cards lean with her: into turns (sk.lean) and forward or back as her speed changes (sk.pitch).
 const FOOT_CARDS = [[skierMesh, skierMat, GOLDIE_LEGS, goldieLegsT, goldieLegsN], [upperMesh, upperMat, GOLDIE_UPPER, goldieUpperT, goldieUpperN]];
+// In the air the set of frames comes from how she took off (a standing hop, a running leap, a sprint leap, a step off an edge)
+// and the frame from where she is in it: pushing off, rising, at the peak, coming down.
 function footPose() {
-  if (!sk.grounded) return sk.vel.y > 0 && sk.airTime < 0.1 ? 'jump_crouch' : 'jump_air';
-  if (sk.landT > 0) return 'jump_land';
+  const side = '_' + sk.hopLead;
+  if (!sk.grounded) {
+    if (sk.vel.y < -FOOT.FALL_V) return 'fall_long';
+    if (sk.hop === 'drop') return 'hop_fall';
+    if (sk.airTime < 0.07) return sk.hop === 'hop' ? 'jump_crouch' : 'leap_push' + side;
+    const part = sk.vel.y > 0.45 * JUMP_V ? 'rise' : sk.vel.y > -0.45 * JUMP_V ? 'apex' : 'fall';
+    return sk.hop + '_' + part + (sk.hop === 'hop' ? '' : side);
+  }
+  if (sk.landT > 0) return sk.landQ === 'hard' ? 'land_hard' : sk.landQ === 'run' ? 'land_run' + side : 'land_soft';
   return sk.gait ? sk.gait + Math.floor(sk.stride * 12) % 12 : 'idle';
 }
 function drawFoot(p, dY) {
@@ -375,6 +385,7 @@ function drawFoot(p, dY) {
   let pose = footPose();
   const m = mirror && /^(walk|run|sprint)(\d+)$/.exec(pose);
   if (m) pose = m[1] + (+m[2] + 6) % 12;
+  if (mirror) pose = pose.replace(/_([lr])$/, (_, c) => (c === 'l' ? '_r' : '_l'));
   // the card faces the camera and turns in the screen so its up follows her lean
   cardU.copy(bodyU).addScaledVector(cardZ, -bodyU.dot(cardZ));
   if (cardU.lengthSq() < 1e-6) cardU.setFromMatrixColumn(camera.matrixWorld, 1);
@@ -511,6 +522,7 @@ requestAnimationFrame(frame);
 // ---------- Test hooks ----------
 window.__golden = {
   sk, input, META, physics, SKI, keys, sample, surfaceAt, renderer, camera, pages, scene,
+  footPose,
   cover: (x, z) => { const k = cellAt(x, z); return { conifer: conifer(k), aspen: aspen(k), rock: isRock(k), powder: POWDER[k], h: H[k] }; },
   get phase() { return state.phase; },
   get trips() { return trips; },

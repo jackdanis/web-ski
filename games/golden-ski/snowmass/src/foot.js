@@ -6,7 +6,7 @@ import { sk } from './skier.js';
 
 const DEG = Math.PI / 180;
 const SPRINT_FROM = (FOOT.GAITS.run.V + FOOT.GAITS.sprint.V) / 2, RUN_FROM = (FOOT.GAITS.walk.V + FOOT.GAITS.run.V) / 2;
-const JUMP_V = Math.sqrt(2 * G * FOOT.JUMP_H);
+export const JUMP_V = Math.sqrt(2 * G * FOOT.JUMP_H);
 // The gait her legs show, from how fast she's going (so a slow climb walks even with the stick full).
 export function gaitAt(speed) {
   return speed < 0.2 ? null : speed < RUN_FROM ? 'walk' : speed < SPRINT_FROM ? 'run' : 'sprint';
@@ -44,6 +44,9 @@ export function footStep(dt, ctl, feet) {
     sk.slideV = Math.atan(grade) > FOOT.CLIMB_MAX * DEG ? sk.slideV + FOOT.SLIDE * dt : Math.max(0, sk.slideV - FOOT.DECEL * dt);
     if (sk.slideV && grade) { sk.vel.x -= s.gx / grade * sk.slideV; sk.vel.z -= s.gz / grade * sk.slideV; }
     if (ctl.jump && !sk.skid) {
+      // the jump she does: by her speed now, leading with the leg that is swinging forward
+      sk.hop = speed < FOOT.HOP_V ? 'hop' : speed < SPRINT_FROM ? 'leap' : 'dash';
+      sk.hopLead = sk.stride < 0.5 ? 'r' : 'l';
       sk.vel.y = JUMP_V;
       sk.grounded = false; sk.airTime = 0; sk.airMax = 0;
       sk.pos.addScaledVector(sk.vel, dt);
@@ -51,7 +54,7 @@ export function footStep(dt, ctl, feet) {
       sk.pos.x += sk.vel.x * dt;
       sk.pos.z += sk.vel.z * dt;
       const y = groundY(sk.pos.x, sk.pos.z, feet);
-      if (sk.pos.y - y > FOOT.STEP_DOWN) { sk.grounded = false; sk.airTime = 0; sk.airMax = 0; }
+      if (sk.pos.y - y > FOOT.STEP_DOWN) { sk.grounded = false; sk.airTime = 0; sk.airMax = 0; sk.hop = 'drop'; }   // walked off an edge
       else sk.pos.y = y;
     }
   } else {
@@ -63,8 +66,12 @@ export function footStep(dt, ctl, feet) {
     sk.pos.addScaledVector(sk.vel, dt);
     const y = groundY(sk.pos.x, sk.pos.z, feet);
     if (sk.pos.y <= y) {
+      const down = -sk.vel.y;
       sk.pos.y = y; sk.vel.y = 0; sk.grounded = true;
-      if (sk.airTime > FOOT.LAND_AIR) sk.landT = FOOT.LAND_T;
+      if (sk.airTime > FOOT.LAND_AIR) {
+        sk.landQ = down > FOOT.FALL_V ? 'hard' : speed > RUN_FROM ? 'run' : 'soft';
+        sk.landT = sk.landQ === 'hard' ? FOOT.LAND_HARD_T : sk.landQ === 'run' ? FOOT.LAND_RUN_T : FOOT.LAND_T;
+      }
     }
   }
   // her lean (drawn only): into the turn, and forward speeding up / back slowing down; upright in the air

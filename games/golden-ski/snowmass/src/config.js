@@ -132,8 +132,14 @@ export const FOOT = {
   // jump (Jack A1, D1): a 1 m hop that carries her speed, so running jumps go further; in the air she keeps a third of
   // her control (BOTW keeps Link's air speed low too)
   JUMP_H: 1, AIR_CONTROL: 1 / 3,
-  LAND_T: 0.2,                  // s of the bent-knee landing after more than...
-  LAND_AIR: 0.25,               // ...this long in the air
+  // which jump she does, from her speed at take-off: a standing hop below HOP_V, a running leap, a sprint leap from
+  // the sprint's speed band. Coming down faster than FALL_V (a drop of about 2.5 m) it is a fall, with a hard landing
+  HOP_V: 1,
+  FALL_V: 7,
+  LAND_AIR: 0.25,               // s in the air before a landing shows at all: then knees bent for...
+  LAND_T: 0.2,                  // ...this long standing, ...
+  LAND_RUN_T: 0.12,             // ...this long landing into a run, ...
+  LAND_HARD_T: 0.35,            // ...and this long (a deep crouch) after a fall
 };
 export const physics = { crashes: false, shapes: false, world: false };
 // ---------- Collision shapes and bails ----------
