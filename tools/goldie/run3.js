@@ -8,6 +8,7 @@ const { chromium } = require('playwright'); const fs = require('fs'); const path
   const u = f => 'data:model/gltf-binary;base64,' + fs.readFileSync(f).toString('base64');
   await p.evaluate(x => setup(x), u(path.join(__dirname, 'Michelle.glb')));
   await p.evaluate(([x, o]) => attachBody(x, o), [u(bodyGlb), JSON.parse(optj)]);
+  await p.evaluate(() => fixUnderarm());   // the jacket's sides stay on the torso when her arms go up
   // board mode: the skis are drawn by the game on the ski plate, so every pose stands square on straight skis
   // (the diagonal carve/brake look comes from the board and the camera angle, not the drawing)
   if (!process.env.SKIS) await p.evaluate(() => {
