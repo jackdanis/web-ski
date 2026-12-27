@@ -29,7 +29,7 @@ const POSES = {
     rot: { yaw: 0, roll: 0, pitch: 0 }, torso: V(0, 0.32, 1), head: V(0, 0.9, 0.6),
     thigh: [V(0.12, -0.25, 1), V(-0.12, -0.25, 1)], shin: [V(0.03, -1, -0.8), V(-0.03, -1, -0.8)],
     arm: [V(0.2, -0.85, 0.5), V(-0.2, -0.85, 0.5)], fore: [V(-0.3, 0.4, 0.85), V(0.3, 0.4, 0.85)],
-    pole: [V(0.22, 0.05, -1), V(-0.22, 0.05, -1)], skiYaw: [0, 0],
+    pole: [V(0.35, -0.3, -1), V(-0.35, -0.3, -1)], skiYaw: [0, 0],
   },
   brake: { // OG hockey stop: skis across the bottom, feet pushed out right, upper body hunched left with its back to the camera
     rot: { yaw: -80, roll: 0, pitch: 0 }, look: 80, torso: V(0.75, 1, 0.8), head: V(0.5, 1, 0.4),
@@ -256,7 +256,7 @@ window.pose = function (name) {
   // poles: grip in the glove, 1.15 m long
   poles.forEach(m => scene.remove(m)); poles = [];
   ['Left', 'Right'].forEach((s, i) => {
-    const a = bones[s + 'Hand'].getWorldPosition(new THREE.Vector3()).lerp(bones[s + 'HandMiddle1'].getWorldPosition(new THREE.Vector3()), 0.7);
+    const a = gripPoint(s);
     const d = T(p.pole[i]), b = a.clone().addScaledVector(d, 1.08), top = a.clone().addScaledVector(d, -0.07);
     const len = top.distanceTo(b), cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.016, len, 6), mat(COL.pole));
     cyl.position.copy(top).add(b).multiplyScalar(0.5); cyl.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().negate());
@@ -335,6 +335,29 @@ window.shootPivot = function (camYaw, pitch, pxPerM, Wm) {
 // 1. pose the donor skeleton in the photo's A-pose, scaled and moved onto the body
 // 2. each body vertex copies the skin weights of its nearest donor vertices
 // 3. bind the body to the skeleton in that A-pose; the donor mesh and its helmet are hidden
+// Where a pole's grip sits: in the middle of the glove as the body mesh has it (Jack 2026-12-26: poles not touching
+// the hands). The donor rig's hand bones end about 19 cm from the body's gloves, so the bones alone miss them.
+let gloveVerts = null;
+window.gripPoint = function (s) {
+  const onBones = () => bones[s + 'Hand'].getWorldPosition(new THREE.Vector3()).lerp(bones[s + 'HandMiddle1'].getWorldPosition(new THREE.Vector3()), 0.7);
+  if (!window.bodyAlbedo) return onBones();
+  const body = window.bodyMesh, g = body.geometry, pos = g.attributes.position;
+  if (!gloveVerts) {
+    const si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
+    const names = body.skeleton.bones.map(b => b.name.replace('mixamorig', '').replace(':', ''));
+    gloveVerts = { Left: [], Right: [] };
+    for (let i = 0; i < pos.count; i++) {
+      const w = { Left: 0, Right: 0 };
+      for (const k of ['X', 'Y', 'Z', 'W']) { const m = /^(Left|Right)Hand/.exec(names[si['get' + k](i)]); if (m) w[m[1]] += sw['get' + k](i); }
+      for (const side in w) if (w[side] > 0.6) gloveVerts[side].push(i);
+    }
+  }
+  if (!gloveVerts[s].length) return onBones();
+  scene.updateMatrixWorld(true);
+  const c = new THREE.Vector3(), v = new THREE.Vector3();
+  for (const j of gloveVerts[s]) { v.fromBufferAttribute(pos, j); body.boneTransform(j, v); v.applyMatrix4(body.matrixWorld); c.add(v); }
+  return c.multiplyScalar(1 / gloveVerts[s].length);
+};
 // The jacket's sides under the arms copied some of the arms' skin weights (the donor rig's arms hang close), so a
 // raised arm dragged a flap of jacket out with it (Jack 2026-12-26: "bulges on the sides"). Once, before posing: body
 // vertices between the hips and the armpit that sit on the torso's side of the arm lose their arm weights to the chest.
@@ -429,7 +452,7 @@ window.attachBody = async function (url, opt) {
   scene.add(body); body.updateMatrixWorld(true); body.bind(skel, body.matrixWorld);
   skinned.visible = false; skinned.userData.hidden = true;
   bones.Head.traverse(o => { if (o.isMesh) { o.visible = false; o.userData.hidden = true; } });
-  window.bodyAlbedo = body.material; window.donor = skinned; skinned = body;
+  window.bodyAlbedo = body.material; window.bodyMesh = body; window.donor = skinned; skinned = body;
   // skis sit on the body's boot soles: move them down/up so their base meets the lowest body point under each foot
   return { verts: n, scale: s, donorScale: ds };
 };

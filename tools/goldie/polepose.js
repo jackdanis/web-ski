@@ -47,7 +47,7 @@ window.pose = function (name) {
   const fl = bones.LeftFoot.getWorldPosition(new THREE.Vector3()), fr = bones.RightFoot.getWorldPosition(new THREE.Vector3());
   const c = fl.add(fr).multiplyScalar(0.5);
   p.pole = ['Left', 'Right'].map((s, i) => {
-    const a = bones[s + 'Hand'].getWorldPosition(new THREE.Vector3()).lerp(bones[s + 'HandMiddle1'].getWorldPosition(new THREE.Vector3()), 0.7);
+    const a = gripPoint(s);
     const [x, z, h] = p.plant[i];
     return upright(p.rot, 0, new THREE.Vector3(c.x + x, box.min.y + (h || 0), c.z + z).sub(a).normalize());  // world -> her pitched frame
   });
