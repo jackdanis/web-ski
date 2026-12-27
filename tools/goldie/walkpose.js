@@ -112,9 +112,43 @@ const LEAPS = {
 };
 for (const k in LEAPS) { POSES[k + '_r'] = LEAPS[k]; POSES[k + '_l'] = flipped(LEAPS[k]); }
 
+// The jacket's sides under the arms copied some of the arms' skin weights (the donor rig's arms hang close), so a
+// raised arm dragged a flap of jacket out with it (Jack 2026-12-26: "bulges on the sides"). Once, before posing: body
+// vertices between the hips and the armpit that sit on the torso's side of the arm lose their arm weights to the chest.
+let underarmFixed = false;
+function fixUnderarm() {
+  if (underarmFixed) return; underarmFixed = true;
+  const body = skinned, g = body.geometry, pos = g.attributes.position, si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
+  const sk = body.skeleton, names = sk.bones.map(b => b.name.replace('mixamorig', '').replace(':', ''));
+  const bindAt = (n) => new THREE.Vector3().setFromMatrixPosition(new THREE.Matrix4().copy(sk.boneInverses[names.indexOf(n)]).invert());
+  const sh = bindAt('LeftArm'), el = bindAt('LeftForeArm'), hip = bindAt('Hips'), chest = names.indexOf('Spine2');
+  const slope = Math.abs(el.x - sh.x) / Math.max(0.01, sh.y - el.y);        // how far the arm stands off per m down
+  const isArm = names.map(n => /Shoulder|Arm|Hand/.test(n));
+  const G4 = ['X', 'Y', 'Z', 'W']; let moved = 0;
+  for (let i = 0; i < pos.count; i++) {
+    const x = Math.abs(pos.getX(i)), y = pos.getY(i);
+    if (y < hip.y - 0.1 || y > sh.y - 0.03) continue;
+    // the line halfway between the torso's side and the arm; inside it (with a 3 cm blend) is jacket body
+    const t = Math.min(1, Math.max(0, (Math.abs(sh.x) + (sh.y - y) * slope * 0.5 - x) / 0.03));
+    if (!t) continue;
+    let arm = 0; const w = [0, 0, 0, 0], ix = [0, 0, 0, 0];
+    for (let k = 0; k < 4; k++) { ix[k] = si['get' + G4[k]](i); w[k] = sw['get' + G4[k]](i); if (isArm[ix[k]]) { arm += w[k] * t; w[k] *= 1 - t; } }
+    if (arm < 1e-4) continue;
+    // hand the weight to the chest: a slot already on it, else the lightest slot
+    let slot = ix.indexOf(chest); if (slot < 0) { slot = w.indexOf(Math.min(...w)); arm += w[slot]; w[slot] = 0; ix[slot] = chest; }
+    w[slot] += arm;
+    const sum = w[0] + w[1] + w[2] + w[3];
+    for (let k = 0; k < 4; k++) { si['set' + G4[k]](i, ix[k]); sw['set' + G4[k]](i, w[k] / sum); }
+    moved++;
+  }
+  si.needsUpdate = sw.needsUpdate = true;
+  console.log('underarm fix: vertices', moved);
+}
+
 // no skis or poles on foot; frames centred on the hips (x, z), feet on the snow (y)
 const _gpose = window.pose;
 window.pose = function (name) {
+  fixUnderarm();
   _gpose(name);
   poles.forEach(m => { m.visible = false; m.userData.hidden = true; });
   const p = POSES[name];
