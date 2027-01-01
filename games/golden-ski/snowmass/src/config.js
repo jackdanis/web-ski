@@ -129,9 +129,9 @@ export const FOOT = {
   // how she leans (drawn only): into turns like a runner (balancing the turn, up to TURN_LEAN), forward as she speeds
   // up and back as she slows (PITCH_LEAN rad per m/s per s, up to PITCH_MAX)
   TURN_LEAN: 15, PITCH_LEAN: 0.012, PITCH_MAX: 0.14, LEAN_EASE: 10,
-  // jump (Jack A1, D1): a 1 m hop that carries her speed, so running jumps go further; in the air she keeps a third of
+  // jump (Jack A1, D1; 2027-01-01 "we jump too high": 1 m -> 0.6 m): a hop that carries her speed, so running jumps go further; in the air she keeps a third of
   // her control (BOTW keeps Link's air speed low too)
-  JUMP_H: 1, AIR_CONTROL: 1 / 3,
+  JUMP_H: 0.6, AIR_CONTROL: 1 / 3,
   // which jump she does, from her speed at take-off: a standing hop below HOP_V, a running leap, a sprint leap from
   // the sprint's speed band. Coming down faster than FALL_V (a drop of about 2.5 m) it is a fall, with a hard landing
   HOP_V: 1,
