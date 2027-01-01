@@ -6,7 +6,9 @@ Sunnyside. What's in the game and what comes next is in the
 [Golden Ski plan](https://claude.ai/artifact/QNT5jc4pSLqKkMy6pGxaAm).
 
 - Controls: arrows or WASD steer, Up/W poles, Down/S brakes, Shift tucks, hold Space to load an ollie.
-- On foot: E (or the Skis off button on a phone) takes the skis off and puts them back on. Arrows or WASD run the way the
+- E (or the button on a phone) uses what is in reach: at a trail-map board it opens the map. Anywhere else it takes the
+  skis off and puts them back on.
+- On foot: arrows or WASD run the way the
   camera looks, Shift sprints, Ctrl walks; drag the mouse to turn the camera. Phone: drag on the left is the stick (short
   walks, longer runs, full sprints), drag on the right turns the camera. Space (or a quick tap) jumps.
   On phones, drag to steer, swipe down to pole, swipe up to brake. M or a two-finger tap opens the map.
@@ -40,6 +42,8 @@ No build step: `index.html` loads `src/main.js` as a module and three.js comes f
 | `src/snow.js` | Each run's snow: real moguls on Long Shot and Timberline, chopped snow on The Edge, Slot and Campground |
 | `src/skier.js` | Goldie's movement on skis: carving, poling, ollies, the air, landing, rails (`sk`) |
 | `src/foot.js` | Goldie on foot: walk, run, sprint, skid turns, slopes (`sk.mode` 'foot') |
+| `src/rigid.js` | One tumbling rigid body, shared by her bail and the objects she knocks loose |
+| `src/objects.js` | Objects she can knock about or use: cones tumble, banners, poles and gates tip, the button's reach |
 | `src/collide.js` | Trunks, walls and boxes, and the bail tumble |
 | `src/input.js` | Keyboard and touch, read once per physics step into one snapshot |
 | `src/debug.js` | Tab menu, freecam, speed readout |
@@ -52,6 +56,7 @@ No build step: `index.html` loads `src/main.js` as a module and three.js comes f
 | `assets/music/` | Jack's songs |
 | `assets/models/` | The Elk Camp restaurant model and texture |
 | `data/mountain.js` | Terrain, forest, lifts and run lines (10 m) |
+| `data/objects.js` | The object catalog: each type's look, size, reaction, weight and use, and where every one stands |
 | `data/runs.js`, `data/runs/` | Run index, edge trees, signs, stand-in blocks; 2 m run tiles fetched by distance |
 
 The files load in the order of the list in `src/` above (each file imports the one before it), the same order the

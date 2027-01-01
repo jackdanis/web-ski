@@ -8,6 +8,7 @@ import { camera } from './scene.js';
 import { mapBoards } from './buildings.js';
 import { sk } from './skier.js';
 import { free } from './debug.js';
+import { USES } from './objects.js';
 
 // ---------- HUD map: minimap and full map in the trail-map style ----------
 // One image painted at load, north up (x right, z down). The minimap turns it heading-up; the full map (M, or
@@ -233,6 +234,7 @@ export function setFullMap(on) {
   miniEl.hidden = on;
   if (on) drawFullMap();
 }
+USES.map = { label: () => (hudMap.full ? 'Close map' : 'Open map'), run: () => setFullMap(!hudMap.full), on: () => hudMap.full };
 // minimap every other frame, full-map arrow every frame
 export function updateHudMap() {
   if (hudMap.full) drawFullMe();

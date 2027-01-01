@@ -23,6 +23,7 @@ import { paintTracks, recordTrack, tracks } from './tracks.js';
 import { updateMoguls } from './snow.js';
 import { updatePark } from './park.js';
 import { updateLandforms } from './landforms.js';
+import { objects, updateObjects } from './objects.js';
 import { updateAudio } from './audio.js';
 import { updateWorldCollision } from './collview.js';
 import { MAP } from '../data/mountain.js';
@@ -419,6 +420,7 @@ function render(alpha, dt) {
   updateKickers();
   updatePark();
   updateLandforms();
+  updateObjects();
   updateMoguls();
   updateRings();
   updateTrees(snap);
@@ -554,5 +556,5 @@ window.__golden = {
   get patch() { return state.PATCH; }, patchEdge, setPatch, groundY, starts: STARTS, get fps() { return fps; },
   streamTo: (x, z) => Promise.all(runStream ? runStream(x, z, true) : []),
   solids: SOLIDS, bail, BAIL, kickers: KICKERS, mapRuns: MAP.runs,
-  get work() { return work.size; }, perf, ringed, addBuilding, rides: RIDES, ride, startRide, skipRide, notes, tracks,
+  get work() { return work.size; }, perf, ringed, addBuilding, rides: RIDES, ride, startRide, skipRide, notes, tracks, objects,
 };

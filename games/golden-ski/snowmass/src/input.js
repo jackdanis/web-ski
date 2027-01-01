@@ -5,7 +5,8 @@
 // Each press of Up (or swipe down) is one push; holding it keeps poling.
 // Touch: drag to steer, rest to tuck, swipe down to pole, swipe up to brake, tap to jump. The newest finger steers;
 // in the air, dragging it up or down flips her.
-// On foot (E or the phone button takes the skis off and puts them back on): arrows or WASD move her the way the camera
+// E or the phone button uses what is in reach (a map board), and otherwise takes the skis off or puts them back on.
+// On foot: arrows or WASD move her the way the camera
 // looks, running; Shift sprints, Ctrl walks. Touch: drag on the left of the screen is the stick (a short drag walks,
 // longer runs, full sprints), drag on the right turns the camera; a mouse drag turns the camera. Space or a quick tap jumps.
 import { state } from './state.js';
@@ -13,7 +14,7 @@ import { clamp } from './config.js';
 import { canvas } from './scene.js';
 import { debugKey, free } from './debug.js';
 import { sk } from './skier.js';
-import { skipRide, toggleSkis, wake } from './play.js';
+import { inReach, skipRide, wake } from './play.js';
 import { FOOT } from './config.js';
 
 // This step's controls.
@@ -38,7 +39,7 @@ const STEER_PX = 70;                               // px of drag for full steer 
 const KEY_STEER = 7;                               // per second the keyboard steer eases toward full
 const ptr = { id: null, x0: 0, x: 0, y: 0, y0: 0, t0: 0, travel: 0, lastMove: 0, steer: 0, woke: false, hist: [], passive: false, topY: 0 };
 const touches = new Map();      // finger id -> [x, y]
-const KEYMAP = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'pole', KeyW: 'pole', ArrowDown: 'brake', KeyS: 'brake', ShiftLeft: 'tuck', ShiftRight: 'tuck', Space: 'jump', ControlLeft: 'walk', ControlRight: 'walk', KeyE: 'skis' };
+const KEYMAP = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'pole', KeyW: 'pole', ArrowDown: 'brake', KeyS: 'brake', ShiftLeft: 'tuck', ShiftRight: 'tuck', Space: 'jump', ControlLeft: 'walk', ControlRight: 'walk', KeyE: 'use' };
 // on foot: the stick finger (anchored where it landed) and the camera finger or mouse
 const STICK_PX = 80;                               // px of drag for a full push
 const stick = { id: null, x0: 0, y0: 0, x: 0, y: 0 };
@@ -68,7 +69,7 @@ window.addEventListener('keydown', (e) => {
   if (k === 'jump' && onFoot()) pressed.jump = true;     // on foot she jumps on the press (on skis, on letting go)
   if (state.phase === 'ride') { if (k === 'jump') skipRide(); return; }
   if (state.phase === 'ready') wake();
-  if (k === 'skis') toggleSkis();
+  if (k === 'use') inReach().run();
 });
 window.addEventListener('keyup', (e) => {
   const k = KEYMAP[e.code]; if (k) keys.delete(k);
@@ -211,14 +212,14 @@ function footInput() {
   input.move.z = Math.sin(yaw) * sx - Math.cos(yaw) * sy;
 }
 
-// The phone button for skis off / on (touch screens only, while skiing).
+// The phone button (touch screens only, while skiing): skis off / on, or whatever is in reach.
 const skisBtn = document.createElement('button');
 skisBtn.className = 'skis-btn';
 skisBtn.hidden = true;
 if (matchMedia('(pointer: coarse)').matches) document.body.append(skisBtn);
-skisBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); toggleSkis(); });
+skisBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); inReach().run(); });
 export function updateSkisButton() {
   skisBtn.hidden = state.phase !== 'skiing';
-  const label = sk.mode === 'ski' ? 'Skis off' : 'Skis on';
+  const label = inReach().label();
   if (skisBtn.textContent !== label) skisBtn.textContent = label;
 }

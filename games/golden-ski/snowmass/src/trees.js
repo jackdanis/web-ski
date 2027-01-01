@@ -210,6 +210,9 @@ const treeShaders = {
   vertexShader: /* glsl */ `
     uniform vec3 uSun; uniform vec2 uNear; uniform float uLayer;
     attribute vec4 iPos, iTex;
+    #ifdef TIP
+    attribute vec3 iTip;                         // which way its top leans (objects.js)
+    #endif
     varying vec2 vUv; varying vec3 vRight; varying float vD; varying vec3 vBase; varying float vUp;
     void main() {
       // shade sampled sunward of the trunk so a tree never shades itself
@@ -218,6 +221,9 @@ const treeShaders = {
       vec3 right = normalize(vec3(viewMatrix[0][0], 0.0, viewMatrix[2][0]));
       float w = iPos.w * iTex.z;
       vec3 p = iPos.xyz + right * position.x * w + vec3(0.0, position.y * iPos.w, 0.0);
+      #ifdef TIP
+      p += (iTip - vec3(0.0, 1.0, 0.0)) * max(0.0, position.y - 0.12) * iPos.w;   // the snow at its foot stays put
+      #endif
       vUv = vec2(mix(iTex.x, iTex.y, position.x + 0.5), position.y * iTex.w);
       vRight = right;
       vec4 mv = viewMatrix * vec4(p, 1.0);

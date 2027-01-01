@@ -10,6 +10,7 @@ import { dropJump, endHockeyStop, readInput } from './input.js';
 import { placeSkier, sk, skiStep } from './skier.js';
 import { bail, bailStep, ensureTreesNear, solidCollide, treeCollide } from './collide.js';
 import { footStep } from './foot.js';
+import { USES, objectStep, usable } from './objects.js';
 
 export let trips = 0;
 let backT = 0;                 // s into a fade (the trip back up, or getting off a lift)
@@ -17,7 +18,7 @@ const FADE = 0.45;             // s for a fade
 // How she moves, by sk.mode: each mode owns its step.
 const MODES = { ski: skiStep, foot: footStep };
 
-// E (or the phone button): skis off or on, anywhere on the snow. A hard cut for now (Jack: the transition comes later).
+// Skis off or on, anywhere on the snow. A hard cut for now (Jack: the transition comes later).
 export function toggleSkis() {
   if (state.phase !== 'skiing' || sk.crashed || !sk.grounded || sk.grind) return;
   const foot = sk.mode === 'ski';
@@ -25,6 +26,9 @@ export function toggleSkis() {
   Object.assign(sk, { steer: 0, flipIn: 0, charge: 0, poleP: -1, poleQ: false, skid: 0, tuck: false, brake: false, pole: false, edge: 0, edgeA: 0, lean: 0, spin: 0, gait: null, slideV: 0, pitch: 0, stopT: 0 });
   endHockeyStop();
 }
+USES.skis = { label: () => (sk.mode === 'ski' ? 'Skis off' : 'Skis on'), run: toggleSkis };
+// E (or the phone button) uses whatever is in reach (a map board, a ski rack); with nothing there, skis off or on.
+export const inReach = () => (USES.map.on() ? USES.map : USES[usable()] || USES.skis);
 
 export function toSummit(at = META.start) {
   state.phase = 'ready';
@@ -136,6 +140,7 @@ export function step() {
   treeCollide(feet);
   if (sk.crashed) { bail.pos.x = sk.pos.x; bail.pos.z = sk.pos.z; bail.vel.copy(sk.vel); }
   solidCollide(feet);
+  objectStep(dt);
   // FreePlay never dead-ends: stalled on flat ground or off the map edge, you go back to the summit.
   // Stopped on a slope never counts: you can point downhill and go.
   const under = sample(sk.pos.x, sk.pos.z, undefined, feet);
