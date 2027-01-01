@@ -12,7 +12,7 @@ Sunnyside. What's in the game and what comes next is in the
   camera looks, Shift sprints, Ctrl walks; drag the mouse to turn the camera. Phone: drag on the left is the stick (short
   walks, longer runs, full sprints), drag on the right turns the camera. Space (or a quick tap) jumps.
   On phones, drag to steer, swipe down to pole, swipe up to brake. M or a two-finger tap opens the map.
-- Tab menu (three-finger tap on phones), for testing: Freecam, Crashes (off by default), collision shapes, Sound, speed
+- Tab menu (three-finger tap on phones), for testing: Freecam, Crashes (off by default), New carving and jumps (off by default), collision shapes, Sound, speed
   readout (mph and frame rate), perf stats, pixel look, detailed runs (2 m), Noon / Golden hour / Night / Storm, and
   a start at the top or bottom of any lift.
 
@@ -22,7 +22,7 @@ No build step: `index.html` loads `src/main.js` as a module and three.js comes f
 
 | Path | What's in it |
 | --- | --- |
-| `src/config.js` | Every tuning number for her movement (`SKI`, `KNEE`, `GRIND`, `HIT`, `BAIL`) and the mountain, small helpers |
+| `src/config.js` | Every tuning number for her movement (`SKI`, `KNEE`, `LEGS`, `FINISH`, `GRIND`, `HIT`, `BAIL`) and the mountain, small helpers |
 | `src/state.js` | Game state that more than one file changes |
 | `src/world.js` | Ground sampling: heights, cover, runs, the 2 m run grid, solids, bridges, kickers |
 | `src/scene.js` | Renderer, camera, Snowlight, textures, painted sky + clouds, terrain mesh, work queue, far peaks |

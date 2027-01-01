@@ -2,7 +2,7 @@
 // Units are metres and seconds; every function here runs inside one fixed physics step (play.js step()).
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 import { state } from './state.js';
-import { BAIL, G, GRIND, KNEE, SKI, clamp, physics, wrapAngle } from './config.js';
+import { BAIL, FINISH, G, GRIND, KNEE, LEGS, SKI, clamp, ease, physics, wrapAngle } from './config.js';
 import { groundY, normalFrom, sample, surfaceAt } from './world.js';
 import { mogulH } from './snow.js';
 import { RAILS, railY } from './park.js';
@@ -23,6 +23,9 @@ export const sk = {
   edgeA: 0, latA: 0, kappa: 0, lean: 0,
   knee: 0, crouch: 0, bodyY: 0,       // moguls: m the legs have stretched to keep the skis down, m her legs are bent
                                       // (+) or stretched (-), and her body's smoothed bump height
+  light: false, ext: 0,               // physics.feel: no weight on her skis, her legs stretched ext m to keep them on the snow
+  press: 1, tail: 0, saved: false,    // ...the snow's push on her skis (x her weight), rad her tails have slid out (+ right
+                                      // turn), and a jump let go within her legs' reach of landing
   gait: null, stride: 0, slideV: 0,   // on foot: 'walk' | 'run' | 'sprint' (null standing), where her legs are in a
                                       // stride (0..1), and m/s sliding down snow too steep to stand on
   pitch: 0,                           // on foot: her drawn lean forward (rad), as she speeds up (+) or slows (-)
@@ -33,6 +36,7 @@ const FRESH = {
   grounded: true, airTime: 0, airMax: 0, popCD: 0, crashed: false, crashT: 0, landT: 0, skid: 0, stopT: 0,
   edge: 0, spin: 0, yawRate: 0, charge: 0, poleP: -1, poleQ: false, grind: null, grindCD: 0, flip: 0, flipRate: 0,
   edgeA: 0, latA: 0, kappa: 0, lean: 0, knee: 0, crouch: 0, bodyY: 0,
+  light: false, ext: 0, press: 1, tail: 0, saved: false,
   mode: 'ski', gait: null, stride: 0, slideV: 0, pitch: 0,   // placed anywhere (summit, lift top), she has her skis on
 };
 export const UP = new THREE.Vector3(0, 1, 0);
@@ -66,6 +70,7 @@ function popped() {
 // Off the snow (or a rail) into the air.
 function takeOff(airMax, spin) {
   sk.grounded = false; sk.airTime = 0; sk.airMax = airMax;
+  sk.light = false; sk.ext = 0; sk.tail = 0; sk.saved = false;
   sk.spin = spin; sk.flip = 0; sk.flipRate = 0;
 }
 // Steering torques the spin; let go and it carries on, a slow one settling. `mul` speeds the turn (tucked).
@@ -106,12 +111,47 @@ function poleStep(dt, f, speed, tap) {
   else sk.poleP = -1;
 }
 
+// Is this a jump? Plays her flight forward from here (see LEGS in config.js).
+const legS = { h: 0, gx: 0, gz: 0 };
+export const legFall = (v) => v * v / (2 * G * SKI.AIR_G);     // m of fall that lands at v m/s
+function isJump(feet) {
+  const dt = 1 / 30, g = G * SKI.AIR_G, v = sk.vel;
+  let x = sk.pos.x, y = sk.pos.y, z = sk.pos.z, vy = v.y;
+  for (let i = 0; i < 90; i++) {
+    vy -= g * dt; x += v.x * dt; y += vy * dt; z += v.z * dt;
+    sample(x, z, legS, feet);
+    const up = 1 / Math.hypot(legS.gx, 1, legS.gz), clear = (y - legS.h) * up;
+    if (clear > LEGS.REACH) return true;
+    if (clear <= 0) return legFall(Math.max(0, (v.x * legS.gx + v.z * legS.gz - vy) * up)) > LEGS.REACH;
+  }
+  return false;
+}
+// How far off the snow she is, straight out from the slope (m).
+export function clearance() {
+  sample(sk.pos.x, sk.pos.z, legS, sk.pos.y);
+  return (sk.pos.y - legS.h) / Math.hypot(legS.gx, 1, legS.gz);
+}
+// Held on across the hill, her tails slide out and scrub speed; straightening up, they bite again.
+function finishTurn(dt, n, yaw) {
+  const slope = Math.hypot(n.x, n.z) / n.y;
+  let want = 0;
+  if (slope > FINISH.SLOPE[0] && sk.steer) {
+    const off = wrapAngle(yaw - Math.atan2(n.x, -n.z));          // + travelling right of straight downhill
+    // only while the turn takes her farther across
+    if (off * sk.steer > 0) want = sk.steer * ease((Math.abs(off) * 180 / Math.PI - FINISH.FROM) / (FINISH.TO - FINISH.FROM)) * ease((slope - FINISH.SLOPE[0]) / (FINISH.SLOPE[1] - FINISH.SLOPE[0]));
+  }
+  sk.tail += (want * FINISH.SLIDE * Math.PI / 180 - sk.tail) * (1 - Math.exp(-dt / FINISH.T));
+}
+
 // Carve turns on one momentum.
 function groundStep(dt, ctl, feet) {
   const s0 = sample(sk.pos.x, sk.pos.z, undefined, feet);
   const n = normalFrom(s0, tmpN);
   const surf = surfaceAt(sk.pos.x, sk.pos.z);
   const nAcc = G * n.y;
+  const feel = physics.feel;
+  // weight on her skis: none once the snow falls away, her legs keeping some edge until they are fully stretched
+  const hold = !feel ? 1 : sk.light ? Math.max(0, 1 - sk.ext * n.y / LEGS.REACH) * LEGS.PRESS[0] : clamp(sk.press, ...LEGS.PRESS);
   let speed = sk.vel.length();
   const yaw0 = travelYaw();
 
@@ -122,9 +162,10 @@ function groundStep(dt, ctl, feet) {
   // The stick sets the wanted lean; the body follows with a lag. The lean bends the ski: radius = v^2 / (g tan lean),
   // so a held lean tightens as the turn climbs and slows: the turn finishes itself.
   const leanMax = Math.atan2(kMax * speed * speed, nAcc);
-  sk.lean += (clamp(sk.steer, -1, 1) * leanMax - sk.lean) * (1 - Math.exp(-dt / SKI.LEAN_T));
+  sk.lean += (clamp(sk.steer, -1, 1) * leanMax - sk.lean) * (1 - Math.exp(-dt / (feel ? SKI.LEAN_T * (1 - LEGS.QUICK * clamp(1 - hold, 0, 1)) : SKI.LEAN_T)));
   const kHold = Math.tan(sk.lean) * nAcc / Math.max(speed * speed, 1);
   sk.kappa = clamp(kHold, -SKI.BITE / SKI.R_MIN, SKI.BITE / SKI.R_MIN);
+  if (sk.light) sk.kappa *= hold;
   let skiRate = sk.kappa * speed;
   // Slow, the skis pivot instead; brake + steer throws them sideways.
   skiRate += sk.steer * SKI.PIVOT / (1 + speed / SKI.PIVOT_V);
@@ -136,6 +177,8 @@ function groundStep(dt, ctl, feet) {
   sk.edge = Math.min(1, Math.abs(sk.edgeA) / SKI.EDGE_FULL);
   const f = skiDir(n, tmpF);
 
+  if (feel) finishTurn(dt, n, yaw0);
+  if (sk.light) { lightStep(dt, ctl, feet, latMax * hold); return; }
   sk.vel.x += nAcc * n.x * dt;
   sk.vel.y += (-G + nAcc * n.y) * dt;
   sk.vel.z += nAcc * n.z * dt;
@@ -151,11 +194,11 @@ function groundStep(dt, ctl, feet) {
     // The edge pushes sideways up to the snow's grip; past it the rest is a skid.
     tmpA.copy(sk.vel).divideScalar(speed);
     const alpha = Math.atan2(tmpB.crossVectors(tmpA, f).dot(n), tmpA.dot(f));
-    const omega = latMax / Math.max(speed, 1.5);
+    const omega = latMax * hold / Math.max(speed, 1.5);
     const turn = clamp(alpha, -omega * dt, omega * dt);
     tmpB.crossVectors(n, sk.vel);
     sk.vel.multiplyScalar(Math.cos(turn)).addScaledVector(tmpB, Math.sin(turn));
-    const rest = Math.abs(alpha - turn);
+    const rest = Math.abs(alpha - turn) + Math.abs(sk.tail);
     sk.skid = rest > Math.PI / 2 ? 1 : Math.sin(rest);
   }
 
@@ -167,7 +210,8 @@ function groundStep(dt, ctl, feet) {
     // A clean carve costs only the extra friction from the load (1.5 g sideways presses 1.8x harder). Skids scrub the real speed.
     const lat = Math.abs(sk.kappa) * speed * speed;
     const carveCost = (fric / nAcc) * (Math.hypot(nAcc, lat) - nAcc);
-    const decel = fric + drag + SKI.SKID * sk.skid * nAcc + brake + carveCost;
+    const scrub = FINISH.SCRUB * Math.min(1, speed / FINISH.FULL_V) * Math.abs(sk.tail) / (FINISH.SLIDE * Math.PI / 180);
+    const decel = fric + drag + SKI.SKID * sk.skid * nAcc + brake + carveCost + scrub;
     const next = Math.max(0, speed - decel * dt);
     sk.vel.multiplyScalar(next / speed);
     speed = next;
@@ -181,7 +225,7 @@ function groundStep(dt, ctl, feet) {
 
   sk.popCD = Math.max(0, sk.popCD - dt);
   let pop = false;
-  if (ctl.jump && sk.popCD === 0) {
+  if ((ctl.jump || sk.saved) && sk.popCD === 0) {
     const v = popSpeed();
     sk.vel.addScaledVector(n, v * (1 - SKI.OLLIE_UP)).addScaledVector(UP, v * SKI.OLLIE_UP);
     popped();
@@ -205,6 +249,10 @@ function groundStep(dt, ctl, feet) {
   const m = mogulH(sk.pos.x, sk.pos.z);
   sk.bodyY += (m - sk.bodyY) * (1 - Math.exp(-dt / KNEE.T));    // her body rides a smoothed copy of the bumps
   sk.crouch = clamp(m - sk.bodyY, -KNEE.REACH, KNEE.BEND);
+  if (feel && !pop && gap > keep && !isJump(feet)) {
+    sk.light = true; sk.ext = gap; sk.pos.y = s1.h; sk.press = 0;
+    return;
+  }
   if (pop || gap > keep) {
     takeOff(Math.max(0, gap), sk.yawRate);
     sk.latA = 0;
@@ -213,11 +261,54 @@ function groundStep(dt, ctl, feet) {
   sk.pos.y = s1.h;
   const n1 = normalFrom(s1, tmpN);
   const sp = sk.vel.length();
+  if (feel) {
+    const push = clamp(1 - sk.vel.dot(n1) / dt / nAcc, 0, 3);       // the snow turning up under her presses harder, falling away less
+    sk.press += (push - sk.press) * (1 - Math.exp(-dt / LEGS.PRESS_T));
+  }
   const turned = bumps ? Math.acos(clamp(nPrev.dot(n1), -1, 1)) : 0;
   sk.vel.addScaledVector(n1, -sk.vel.dot(n1));
   const sp1 = sk.vel.length();
   const soak = 1 - KNEE.SOAK * turned;
   if (sp1 > 1e-6) sk.vel.multiplyScalar(sp * soak / sp1);
+}
+
+// Light: her body flies on while her legs stretch to keep the skis on the snow, turning with what edge they have left.
+function lightStep(dt, ctl, feet, grip) {
+  const speed = sk.vel.length(), flat = Math.hypot(sk.vel.x, sk.vel.z);
+  sk.skid = 0; sk.popCD = Math.max(0, sk.popCD - dt); sk.poleP = -1; sk.poleQ = false;
+  if (flat > SKI.STALL_V) {
+    const a = wrapAngle(sk.heading - travelYaw()), w = grip / Math.max(flat, 1.5) * dt, t = clamp(a, -w, w), c = Math.cos(t), s = Math.sin(t);
+    const vx = sk.vel.x;
+    sk.vel.x = vx * c - sk.vel.z * s; sk.vel.z = vx * s + sk.vel.z * c;
+    sk.yawRate += (t / dt - sk.yawRate) * SKI.PATH_EASE;
+    sk.latA = sk.yawRate * speed;
+  }
+  sk.vel.y -= G * SKI.AIR_G * dt;
+  sk.vel.multiplyScalar(Math.max(0, 1 - dragK(sk.tuck) * speed * dt));
+  let y = sk.pos.y + sk.ext;
+  if (ctl.jump && sk.popCD === 0) {
+    const s = sample(sk.pos.x, sk.pos.z, undefined, feet), v = popSpeed();
+    sk.vel.addScaledVector(normalFrom(s, tmpN), v * (1 - SKI.OLLIE_UP)).addScaledVector(UP, v * SKI.OLLIE_UP);
+    sk.pos.y = y; sk.pos.addScaledVector(sk.vel, dt);
+    popped();
+    takeOff(sk.ext, sk.yawRate);
+    sk.latA = 0;
+    return;
+  }
+  y += sk.vel.y * dt; sk.pos.x += sk.vel.x * dt; sk.pos.z += sk.vel.z * dt;
+  const s1 = sample(sk.pos.x, sk.pos.z, undefined, feet), n1 = normalFrom(s1, tmpN);
+  sk.ext = y - s1.h; sk.crouch = 0;
+  if (sk.ext * n1.y > LEGS.REACH) {                   // steered somewhere deeper than the flight ahead looked
+    sk.pos.y = y;
+    takeOff(sk.ext, sk.yawRate);
+    sk.latA = 0;
+    return;
+  }
+  sk.pos.y = s1.h;
+  if (sk.ext > 0) return;
+  // her weight comes back on: her legs soak up what is into the snow
+  sk.light = false; sk.ext = 0; sk.press = 1;
+  sk.vel.addScaledVector(n1, -sk.vel.dot(n1));
 }
 
 function airStep(dt, feet) {
@@ -246,7 +337,7 @@ function land(s) {
   const impact = Math.max(0, -vn);
   sk.vel.addScaledVector(n, -vn);
   const off = Math.abs(wrapAngle(sk.flip));
-  const real = sk.airTime > SKI.REAL_AIR || sk.airMax > SKI.REAL_DROP;
+  const real = physics.feel || sk.airTime > SKI.REAL_AIR || sk.airMax > SKI.REAL_DROP;
   sk.grounded = true; sk.airTime = 0; sk.airMax = 0;
   sk.spin = 0; sk.flip = 0; sk.flipRate = 0;
   if (!real) return;
@@ -292,6 +383,7 @@ function grindLock() {
     // she keeps the way she was facing as she locks on (Jack 2026-11-11), free to spin from there
     sk.grind = { t, u, v: Math.min(Math.abs(v), t.jib.kind === 'box' ? t.hw : 0) * Math.sign(v), dir, speed: Math.abs(along), bal: 0 };
     sk.spin = 0; sk.flip = 0; sk.flipRate = 0; sk.yawRate = 0;
+    sk.light = false; sk.ext = 0; sk.tail = 0; sk.press = 1;
     sk.grounded = true; sk.airTime = 0; sk.airMax = 0;
     sk.edgeA = sk.lean = sk.kappa = 0; sk.poleP = -1;
     return;

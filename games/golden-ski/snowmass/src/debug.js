@@ -24,6 +24,7 @@ document.body.append(speedEl);
 const DEBUG_ITEMS = [
   { name: 'Freecam', get: () => free.on, set: (on) => setFreecam(on) },
   { name: 'Crashes: Steep-style bails', get: () => physics.crashes, set: (on) => { physics.crashes = on; } },
+  { name: 'New carving and jumps (test)', get: () => physics.feel, set: (on) => { physics.feel = on; } },
   { name: 'Show collision shapes', get: () => physics.shapes, set: (on) => { physics.shapes = on; } },
   { name: 'Show world collision', get: () => physics.world, set: (on) => { physics.world = on; } },
   { name: 'Sound', get: () => state.sound, set: (on) => { state.sound = on; } },

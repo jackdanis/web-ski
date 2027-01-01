@@ -29,13 +29,14 @@ export function recordTrack() {
   const d = last && !last.cut ? Math.hypot(x - last.x, z - last.z) : 0;
   if (last && !last.cut && d < 0.4) return;
   skied += d;
+  const yaw = sk.heading + sk.tail;
   // skidding turns the skis across the path: each groove smears wider and shallower until the two run together
   // (a carve always slips a little, so the first 0.2 doesn't count)
-  const across = Math.max(0, Math.abs(Math.sin(sk.heading - Math.atan2(sk.vel.x, -sk.vel.z))) - 0.2) / 0.8;
+  const across = Math.max(0, Math.abs(Math.sin(yaw - Math.atan2(sk.vel.x, -sk.vel.z))) - 0.2) / 0.8;
   const carve = SOFT + (1 - SOFT) * THREE.MathUtils.smoothstep(Math.abs(sk.edgeA), 0.35, 1.0);
   // the turn's inside: the right side when the edge angle is positive; a gentle turn barely marks it
   const inside = Math.sign(sk.edgeA) * THREE.MathUtils.smoothstep(Math.abs(sk.edgeA), 0.08, 0.5) / (1 + across * 3);
-  pts.push({ x, z, rx: Math.cos(sk.heading), rz: Math.sin(sk.heading), w: SKI_W + across * SKI_L * 0.45, a: across, d: carve / (1 + across * 3), in: inside, s: skied });
+  pts.push({ x, z, rx: Math.cos(yaw), rz: Math.sin(yaw), w: SKI_W + across * SKI_L * 0.45, a: across, d: carve / (1 + across * 3), in: inside, s: skied });
   while (pts.length && skied - pts[0].s > FADE) { pts.shift(); painted = Math.max(0, painted - 1); }
 }
 

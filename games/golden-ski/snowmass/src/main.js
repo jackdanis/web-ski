@@ -407,7 +407,7 @@ function drawFoot(p, dY) {
 }
 function render(alpha, dt) {
   const p = view.copy(sk.prev).lerp(sk.pos, alpha);
-  heading = sk.prevHeading + wrapAngle(sk.heading - sk.prevHeading) * alpha;
+  heading = sk.prevHeading + wrapAngle(sk.heading - sk.prevHeading) * alpha + sk.tail;   // ...and her tails slid out at the end of a turn
   const snap = state.cameraSnap;
   state.workAll = snap;
   const riding = state.phase === 'ride' || state.phase === 'unload';

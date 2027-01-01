@@ -1,13 +1,13 @@
 // The game's flow (ready at the top, skiing, the trip back up, lift rides) and the fixed physics step that runs it all.
 // The skier's movement is in skier.js, collisions and bails in collide.js, the controls in input.js.
 import { state } from './state.js';
-import { FLAT, PUSH, STEP, STOP_TIME } from './config.js';
+import { FLAT, LEGS, PUSH, STEP, STOP_TIME, physics } from './config.js';
 import { META, offMap, sample } from './world.js';
 import { fadeEl } from './scene.js';
 import { runStream } from './slopes.js';
 import { RIDES, RING_R, carrierAt, ride } from './ride.js';
 import { dropJump, endHockeyStop, readInput } from './input.js';
-import { placeSkier, sk, skiStep } from './skier.js';
+import { clearance, placeSkier, sk, skiStep } from './skier.js';
 import { bail, bailStep, ensureTreesNear, solidCollide, treeCollide } from './collide.js';
 import { footStep } from './foot.js';
 import { USES, objectStep, usable } from './objects.js';
@@ -23,7 +23,7 @@ export function toggleSkis() {
   if (state.phase !== 'skiing' || sk.crashed || !sk.grounded || sk.grind) return;
   const foot = sk.mode === 'ski';
   sk.mode = foot ? 'foot' : 'ski';
-  Object.assign(sk, { steer: 0, flipIn: 0, charge: 0, poleP: -1, poleQ: false, skid: 0, tuck: false, brake: false, pole: false, edge: 0, edgeA: 0, lean: 0, spin: 0, gait: null, slideV: 0, pitch: 0, stopT: 0 });
+  Object.assign(sk, { steer: 0, flipIn: 0, charge: 0, poleP: -1, poleQ: false, skid: 0, tuck: false, brake: false, pole: false, edge: 0, edgeA: 0, lean: 0, spin: 0, gait: null, slideV: 0, pitch: 0, stopT: 0, light: false, ext: 0, tail: 0 });
   endHockeyStop();
 }
 USES.skis = { label: () => (sk.mode === 'ski' ? 'Skis off' : 'Skis on'), run: toggleSkis };
@@ -126,6 +126,8 @@ export function step() {
     // holding Space loads an ollie (she sinks, tucked); letting go pops it, on the ground or a rail
     if (ctl.jumpHeld && sk.grounded && !sk.crashed) { sk.charge += dt; sk.tuck = true; }
     else if (!ctl.jump) sk.charge = 0;
+    // let go a moment early, within her legs' reach of landing, the jump is kept for the touchdown
+    if (physics.feel && ctl.jump && !sk.grounded && !sk.crashed && sk.vel.y < 0 && clearance() < LEGS.REACH) sk.saved = true;
     ctl.jump = ctl.jump && sk.grounded && !sk.crashed;
   }
 
