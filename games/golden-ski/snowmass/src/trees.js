@@ -10,6 +10,7 @@ import { ROCK_VARIANTS, fillRocks } from './buildings.js';
 // Camera-facing upright billboards from one atlas, lit from normal maps. Built per 320 m page from the cover map
 // with fixed hashes, so the trees you see are the trees you hit.
 const SLOT = 80;
+const ASPEN_TOP = 3300;       // m: aspen grows up to here (same as tools/runs/trees.py)
 // Clumps: several tree sprites on one sprite for forest past TREE_NEAR. Conifer clumps are hand laid out,
 // each tree [kind, scale, center x, rise] in sprite pixels, back row first.
 const CLUMP_W = 168;
@@ -78,12 +79,14 @@ export const atlas = (() => {
   const map = paint(false, false);
   return { map, normal: paint(true, false), stormMap: paint(false, true), stormNormal: paint(true, true), rects };
 })();
+// where the aspens sit across the atlas: single tree, then clump
+const ASPEN_U = (() => { const one = atlas.rects[TREE_KINDS.indexOf('aspen')], many = atlas.rects.find((r) => r.clump === 'aspen'); return new THREE.Vector4(one.u0, one.u1, many.u0, many.u1); })();
 const CLUMP_IDS = { conifer: [], aspen: [], snowghost: [] };
 atlas.rects.forEach((r, n) => { if (r.clump) CLUMP_IDS[r.clump].push(n); });
 export const KIND = { spruce: 0, fir: 1, aspen: 2, snowghost: 3, pole: 4, sign: 5, gate_red: 6, gate_blue: 7, outcrop: 8 };
 export const TREE_R = [0.11, 0.11, 0.07, 0.3, 0, 0, 0, 0, 0];      // branch reach as a share of height (keeps trees off run edges)
 // Collision is the trunk only, as wide as the sprite draws it, so a skier can thread between trees.
-export const TRUNK_R = [0.024, 0.02, 0.03, 0.12, 0, 0, 0, 0, 0];
+export const TRUNK_R = [0.024, 0.02, 0.02, 0.12, 0, 0, 0, 0, 0];
 export const pages = new Map();
 export function makePage(pi, pj) {
   const key = pi * 1000 + pj;
@@ -118,7 +121,7 @@ export function makePage(pi, pj) {
         if (q === 0 ? r1 < c * 0.62 : r1 < (c - 0.35) * 0.9) {
           if (h > 3380 && r2 < 0.35) kind = KIND.snowghost;
           else kind = r2 < (h < 3000 ? 0.7 : h < 3350 ? 0.5 : 0.3) ? KIND.spruce : KIND.fir;
-        } else if (q === 0 && r1 < c * 0.62 + a * 0.5 && h < 3150) {
+        } else if (h < ASPEN_TOP && (q === 0 ? r1 < c * 0.62 + a * 0.62 : r1 > 1 - (a - 0.35) * 0.9)) {
           kind = KIND.aspen;
         }
         if (kind < 0) continue;
@@ -226,7 +229,7 @@ const treeShaders = {
     }`,
   fragmentShader: /* glsl */ `
     ${LIGHT_GLSL}
-    uniform sampler2D uA, uN; uniform vec2 uNear; uniform float uLayer;
+    uniform sampler2D uA, uN; uniform vec2 uNear; uniform float uLayer; uniform vec4 uAspen4;
     varying vec2 vUv; varying vec3 vRight; varying float vD; varying vec3 vBase; varying float vUp;
     void main() {
       float hsh = hash(gl_FragCoord.xy), f = smoothstep(uNear.x, uNear.y, vD);
@@ -234,7 +237,10 @@ const treeShaders = {
       // dither out toward TREE_FAR, where the ground tint takes over
       if (hsh < smoothstep(uTreeFar * 0.75, uTreeFar, vD)) discard;
       vec4 a = texture2D(uA, vUv);
-      if (a.a < 0.5) discard;
+      // bare aspen is thin: from afar its twigs blend with the clear pixels between them, so keep more and undo the darkening
+      bool thin = (vUv.x > uAspen4.x && vUv.x < uAspen4.y) || (vUv.x > uAspen4.z && vUv.x < uAspen4.w);
+      if (a.a < (thin ? 0.33 : 0.5)) discard;
+      if (thin) a.rgb /= a.a;
       vec3 s = texture2D(uN, vUv).rgb * 2.0 - 1.0;
       vec3 toward = vec3(-vRight.z, 0.0, vRight.x);
       vec3 n = normalize(vRight * s.x + vec3(0.0, s.y, 0.0) + toward * s.z);
@@ -246,7 +252,7 @@ const treeShaders = {
     }`,
 };
 export const treeMat = new THREE.ShaderMaterial(Object.assign({
-  uniforms: Object.assign({ uA: { value: atlas.map }, uN: { value: atlas.normal }, uNear: { value: new THREE.Vector2(...TREE_NEAR) }, uLayer: { value: 0 } }, LIGHT),
+  uniforms: Object.assign({ uA: { value: atlas.map }, uN: { value: atlas.normal }, uNear: { value: new THREE.Vector2(...TREE_NEAR) }, uLayer: { value: 0 }, uAspen4: { value: ASPEN_U } }, LIGHT),
 }, treeShaders));
 // clumps share the tree uniforms except uLayer
 const clumpMat = new THREE.ShaderMaterial(Object.assign({

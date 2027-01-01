@@ -19,6 +19,7 @@ import grid
 NEAR = 25.0
 GAP = 1.3            # m clear between two trees' circles: the skier (2 x 0.35 m) with a little room to steer
 EDGE_GAP = 0.5       # m between a tree's circle and the run
+ASPEN_TOP = 3300     # m: aspen grows up to here (trees.js ASPEN_TOP)
 FILL = 2.5           # m: spacing of the candidate spots where the map has canopy
 TREE_R = np.array([0.11, 0.11, 0.07, 0.3])   # game.js: trunk-and-branches radius as a share of height
 
@@ -100,7 +101,7 @@ def main(d):
     xi, zi = np.round(x * 2).astype(np.int64), np.round(z * 2).astype(np.int64)
     r1, r2 = hash2(xi + 31337, zi), hash2(xi, zi + 7919)
     kind = np.where(r2 < np.where(g < 3000, 0.7, np.where(g < 3350, 0.5, 0.3)), 0, 1)
-    kind = np.where((asp > con) & (g < 3150) & (r1 < asp / (asp + con + 1e-6)), 2, kind)
+    kind = np.where((asp > con) & (g < ASPEN_TOP) & (r1 < asp / (asp + con + 1e-6)), 2, kind)
     kind = np.where((g > 3380) & (r1 < 0.35), 3, kind)
     h = np.where(ch >= 8, 15 + 9 * np.clip((ch - 8) / 14, 0, 1) + (r1 - 0.5) * 2, ch * 1.15)
     h = np.where(kind == 2, np.minimum(h, 10 + 5 * np.clip((ch - 6) / 12, 0, 1)), h)

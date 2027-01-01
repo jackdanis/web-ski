@@ -27,6 +27,10 @@ Needs numpy, scipy, opencv and scikit-image. `GOLDEN_SKI_RUNS` points at a diffe
 the bake no longer writes. The fences in `source-data/runs/fences.json` come from `runs/fences.py` (laser-note pins
 walked along the run edges); rerun it after the runs move, then `export.py`.
 
+The forest map's aspens come from `runs/aspen.py` (leaf color, October against July satellite photos). It rewrites the
+cover field in `source-data/runs/mountain-input.js` and `data/mountain.js`; run `trees.py`, `signs.py` and `export.py`
+after it. The aspen sprite is drawn by `textures/aspen_sprite.py`.
+
 ## Goldie
 
 1. `node goldie/run3.js <model.glb> <poses> <yaws> <tilts> <outdir>` renders body-only albedo and normal passes
