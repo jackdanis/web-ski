@@ -3,6 +3,7 @@
 // Keys: Left/Right or A/D steer, Up/W poles, Down/S brakes, Shift tucks, Space jumps (hold to load an ollie).
 // In the air Left/Right spin her and Up/Down flip her (up a front flip, down a back flip); together they do both.
 // Each press of Up (or swipe down) is one push; holding it keeps poling.
+// Controller: see pad.js.
 // Touch: drag to steer, rest to tuck, swipe down to pole, swipe up to brake, tap to jump. The newest finger steers;
 // in the air, dragging it up or down flips her.
 // E or the phone button uses what is in reach (a map board), and otherwise takes the skis off or puts them back on.
@@ -16,11 +17,14 @@ import { debugKey, free } from './debug.js';
 import { sk } from './skier.js';
 import { inReach, skipRide, wake } from './play.js';
 import { FOOT } from './config.js';
+import { PAD, readPad } from './pad.js';
+import { USES } from './objects.js';
 
 // This step's controls.
 export const input = {
   steer: 0, flip: 0,            // -1..1: left/right, and back/front flip in the air
   tuck: false, brake: false,
+  pull: 0,                      // 0..1: how hard she brakes (a key or swipe eases up to 1, a stick is as far as it's pulled)
   pole: false,                  // Up held...
   poleTap: false,               // ...or pressed (or swiped) since the last step: one push
   jumpHeld: false,              // Space held: loading an ollie
@@ -33,10 +37,12 @@ export const orbit = { dx: 0, dy: 0, t: 0 };
 export const keys = new Set();
 const pressed = { jump: false, poleTap: false };   // presses since the last step
 let hockeyStop = false;                            // touch: a quick upward flick brakes until pulled back down
-let keySteer = 0;
+let keySteer = 0, keyPull = 0, flipReady = false;
 let hold = null;                                   // test hooks: input held for scripted steps
 const STEER_PX = 70;                               // px of drag for full steer (and full flip)
 const KEY_STEER = 7;                               // per second the keyboard steer eases toward full
+const KEY_PULL = 5;                                // ...and the brake, so a tap is a small check
+const PAD_LOOK = { x: 325, y: 260 };               // on foot, px of drag per second the right stick at full counts as
 const ptr = { id: null, x0: 0, x: 0, y: 0, y0: 0, t0: 0, travel: 0, lastMove: 0, steer: 0, woke: false, hist: [], passive: false, topY: 0 };
 const touches = new Map();      // finger id -> [x, y]
 const KEYMAP = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'pole', KeyW: 'pole', ArrowDown: 'brake', KeyS: 'brake', ShiftLeft: 'tuck', ShiftRight: 'tuck', Space: 'jump', ControlLeft: 'walk', ControlRight: 'walk', KeyE: 'use' };
@@ -53,7 +59,7 @@ export function setTestHold(h) { hold = h; }
 export function endHockeyStop() { hockeyStop = false; }
 // let go of everything (window lost focus, freecam took over)
 export function releaseAll() {
-  keys.clear(); touches.clear(); ptr.id = null; ptr.steer = 0; keySteer = 0; hockeyStop = false; pressed.poleTap = false;
+  keys.clear(); touches.clear(); ptr.id = null; ptr.steer = 0; keySteer = keyPull = 0; hockeyStop = false; pressed.poleTap = false;
   stick.id = cam.id = null;
 }
 
@@ -164,16 +170,19 @@ canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
 // Once per physics step: this step's controls, using up the presses since the last one.
 export function readInput(dt) {
+  const pad = readPad();
+  padButtons(pad);
   input.jump = pressed.jump; pressed.jump = false;
   input.poleTap = pressed.poleTap; pressed.poleTap = false;
-  input.jumpHeld = keys.has('jump');
-  footInput();
+  input.jumpHeld = keys.has('jump') || loading;
+  footInput(pad);
   if (hold) {
     if (hold.move) { input.move.x = hold.move.x; input.move.z = hold.move.z; }
     if (hold.gait) input.gait = hold.gait;
     input.steer = clamp(hold.steer || 0, -1, 1);
     input.tuck = !!hold.tuck && !hold.brake;
-    input.brake = !!hold.brake;
+    input.brake = !!hold.brake || hold.pull > 0;
+    input.pull = hold.pull ?? (hold.brake ? 1 : 0);
     input.pole = !!hold.pole;
     input.flip = clamp(hold.flip || 0, -1, 1);
     return input;
@@ -185,21 +194,42 @@ export function readInput(dt) {
   const held = ptr.id !== null;
   // a thumb resting still (not steering) tucks
   const still = held && !ptr.passive && now - ptr.lastMove > 200 && now - ptr.t0 > 200 && Math.abs(ptr.steer) < 0.25;
-  input.steer = clamp(keySteer + (held ? ptr.steer : 0), -1, 1);
-  input.flip = clamp((keys.has('pole') ? 1 : 0) - (keys.has('brake') ? 1 : 0) + (held && !sk.grounded ? (ptr.y0 - ptr.y) / STEER_PX : 0), -1, 1);
-  input.brake = keys.has('brake') || hockeyStop;
-  input.pole = keys.has('pole');
-  input.tuck = !input.brake && (keys.has('tuck') || still);
+  input.steer = clamp(keySteer + (held ? ptr.steer : 0) + pad.x, -1, 1);
+  // a stick still held from the snow (a tuck off a lip) doesn't flip her: it must pass the middle first
+  flipReady = Math.abs(pad.y) < PAD.CENTRE || (flipReady && !sk.grounded);
+  input.flip = clamp((keys.has('pole') ? 1 : 0) - (keys.has('brake') ? 1 : 0) + (held && !sk.grounded ? (ptr.y0 - ptr.y) / STEER_PX : 0) + (flipReady ? pad.y : 0), -1, 1);
+  const stop = keys.has('brake') || hockeyStop, back = clamp((-pad.y - PAD.BACK) / (1 - PAD.BACK), 0, 1);
+  keyPull = stop ? Math.min(1, keyPull + KEY_PULL * dt) : 0;
+  input.pull = Math.max(keyPull, back);
+  input.brake = stop || back > 0;
+  input.pole = keys.has('pole') || pad.held.A;
+  input.tuck = !input.brake && (keys.has('tuck') || still || (pad.y > PAD.TUCK && (sk.grounded || !flipReady)));
   return input;
 }
 
+// Controller buttons: they do what their keys do.
+let loading = false;      // the trigger was pulled while skiing: the pull that woke her or skipped the lift doesn't jump
+function padButtons(pad) {
+  if (pad.down.VIEW) USES.map.run();
+  const loaded = loading;
+  loading = pad.held.RT && state.phase === 'skiing' && sk.mode === 'ski' && (loading || pad.down.RT);
+  if (state.phase === 'ride') { if (pad.any) skipRide(); return; }
+  if (state.phase === 'ready' && (pad.any || Math.hypot(pad.x, pad.y) > 0.5)) { wake(); return; }
+  if (state.phase !== 'skiing') return;
+  if (pad.down.Y) inReach().run();
+  if (pad.down.A && sk.mode === 'ski') pressed.poleTap = true;
+  if (sk.mode === 'foot' ? pad.down.RT : pad.up.RT && loaded) pressed.jump = true;
+}
+
 // On foot: the stick (keys or the stick finger) turned by the camera's yaw into a way to go on the map.
-function footInput() {
+function footInput(pad) {
   let sx = (keys.has('right') ? 1 : 0) - (keys.has('left') ? 1 : 0), sy = (keys.has('pole') ? 1 : 0) - (keys.has('brake') ? 1 : 0);
   let push = sx || sy ? 1 : 0;
   input.gait = keys.has('walk') ? 'walk' : keys.has('tuck') ? 'sprint' : 'run';
-  if (!push && stick.id !== null) {
-    sx = (stick.x - stick.x0) / STICK_PX; sy = (stick.y0 - stick.y) / STICK_PX;
+  if (onFoot() && (pad.lookX || pad.lookY)) { orbit.dx += pad.lookX * PAD_LOOK.x / 60; orbit.dy -= pad.lookY * PAD_LOOK.y / 60; orbit.t = performance.now(); }
+  const padded = !!(pad.x || pad.y);
+  if (!push && (padded || stick.id !== null)) {
+    if (padded) { sx = pad.x; sy = pad.y; } else { sx = (stick.x - stick.x0) / STICK_PX; sy = (stick.y0 - stick.y) / STICK_PX; }
     push = Math.min(1, Math.hypot(sx, sy));
     if (push < 0.12) push = 0;
     input.gait = push < FOOT.STICK_RUN ? 'walk' : push < FOOT.STICK_SPRINT ? 'run' : 'sprint';

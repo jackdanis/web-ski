@@ -88,7 +88,7 @@ export const KNEE = {
   T: 0.3,                       // s for them to settle back
   SOAK: 0.15,                   // share of her speed lost per radian the snow under her turns over a bump
 };
-// The new carving and jumps (Tab: physics.feel, off while Jack tests it).
+// The carving and jumps (Tab: physics.feel).
 // Her legs decide what is a jump, not a clock. When the snow drops away from under her, the flight is played forward:
 // if the snow stays within her legs' REACH all the way, and she meets it again no harder than a fall of that height,
 // her skis stay on it ('light', still turning). Otherwise, or whenever she pops with Space, it is a jump.
@@ -106,6 +106,20 @@ export const FINISH = {
   FULL_V: 9,                    // ...less below this speed (m/s), so slow turns don't stall her
   SLOPE: [0.06, 0.2],           // only on a slope: none on snow flatter than the first, all of it from the second
   T: 0.12,                      // s for the tails to let go and to bite again
+};
+// The new brake (Tab: physics.brake, off while Jack tests it). Pulling back throws her skis sideways. Snow piles up
+// against the edges, gives way and piles up again: each bite is a length of slide, not a time. The faster she goes the
+// slower the skis come round and the less they hold, so a stop from speed takes planning.
+export const EDGE = {
+  SWING: [40, 75],              // degrees her skis swing from her way: when slow, and from SWING_V up
+  SWING_V: [3, 8],              // m/s
+  COME: [0.06, 0.011],          // s for most of the swing: this, plus this per m/s
+  BACK: 0.12,                   // s to straighten when let go
+  HOLD: [1.02, 0.66],           // how hard the edges hold sideways, x the snow's push: standing, and from HOLD_V up
+  HOLD_V: 27,                   // m/s
+  BITE: [0.6, 0.05],            // m she slides per bite: this, plus this per m/s
+  CHOP: [0.45, 1.55],           // x the hold as a bite starts, and just before the snow gives way
+  CARVE: 0.55,                  // share of the turn a full skid leaves her
 };
 // Rails and boxes (Jack 2026-11-11: A2, B1, C1). She locks on when her feet come within LOCK m of a rail's line (or a
 // box's top) at its height, moving along it, and keeps whatever way she faced. Her angle is her balance: steady with
@@ -160,7 +174,7 @@ export const FOOT = {
   LAND_RUN_T: 0.12,             // ...this long landing into a run, ...
   LAND_HARD_T: 0.35,            // ...and this long (a deep crouch) after a fall
 };
-export const physics = { crashes: false, shapes: false, world: false, feel: false };
+export const physics = { crashes: false, shapes: false, world: false, feel: true, brake: false };
 // ---------- Collision shapes and bails ----------
 // Goldie is a capsule (hits walls and boxes) on a thin ski plate (meets the snow). A square hit, a sideways landing
 // or a huge drop bails her: both shapes become one flat box that tumbles until it settles. Off by default (Tab: Crashes).

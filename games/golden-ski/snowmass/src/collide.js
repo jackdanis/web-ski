@@ -78,7 +78,7 @@ export function startBail(n, hit) {
   }
   bail.w.y += (Math.random() - 0.5) * BAIL.WOBBLE;
   bail.still = 0;
-  sk.crashed = true; sk.crashT = 0; sk.landT = 0; sk.grounded = false; sk.grind = null; sk.light = false; sk.ext = sk.tail = 0;
+  sk.crashed = true; sk.crashT = 0; sk.landT = 0; sk.grounded = false; sk.grind = null; sk.light = false; sk.ext = sk.tail = sk.swing = 0;
   sk.pos.copy(bail.pos); sk.vel.copy(bail.vel);
 }
 // The bail box tumbling on its eight corners (rigid.js), until it comes to rest and she gets up.

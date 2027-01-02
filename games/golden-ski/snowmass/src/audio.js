@@ -19,7 +19,7 @@ const SONGS = ['jack-jazz.mp3'].map((f) => `assets/music/${f}`);
 
 let ctx = null, master, noise;
 let hiss, scrape, wind;
-let was = { grounded: true, crashed: false, poleP: -1, air: 0 };
+let was = { bites: 0, grounded: true, crashed: false, poleP: -1, air: 0 };
 const music = { decks: [], cur: 0, song: 0, fails: 0, on: false };
 
 function noiseBuffer() {
@@ -174,10 +174,12 @@ export function updateAudio() {
   if (skiing) {
     const p = sk.poleP;
     if (p >= PLANT && (was.poleP < PLANT || p < was.poleP)) polePlant();
+    // braking: each time the snow gives way under her edges, a short rough crunch
+    if (sk.bites !== was.bites && onSnow && speed > 1) burst('bandpass', 620 + 25 * speed, 1.1, 0.2 * sk.pull * SNOW_VOL, 0.06);
     if (!sk.grounded && !sk.crashed) was.air = Math.max(was.air, sk.airMax);
     if (sk.grounded && !was.grounded && !sk.crashed && sk.landT > 0) thump(clamp(was.air / 4, 0, 1), sk.landQ === 'sloppy');
     if (sk.crashed && !was.crashed) thump(1, true);
     if (sk.grounded || sk.crashed) was.air = 0;
   }
-  was.grounded = sk.grounded; was.crashed = sk.crashed; was.poleP = sk.poleP;
+  was.grounded = sk.grounded; was.crashed = sk.crashed; was.poleP = sk.poleP; was.bites = sk.bites;
 }

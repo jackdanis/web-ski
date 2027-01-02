@@ -5,11 +5,13 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 import { LIGHT, renderer } from './scene.js';
 import { sk } from './skier.js';
+import { physics } from './config.js';
 
 export const TR_PX = 1024, TR_SIZE = 96;     // 9.4 cm per pixel, read by trackH() in scene.js
 const FADE = 300;                             // m of track behind her before it is gone
 const GAP = 0.42, SKI_W = 0.3, SKI_L = 1.7;  // groove spacing and width, a little wider than real so they read at 320x180
 const SOFT = 0.3;                             // groove depth in a gentle turn; a hard carve cuts to full depth
+const CHOP = 0.6;                             // extra depth at the end of each bite while braking
 const canvas = document.createElement('canvas');
 canvas.width = canvas.height = TR_PX;
 const ctx = canvas.getContext('2d', { willReadFrequently: true });
@@ -29,14 +31,16 @@ export function recordTrack() {
   const d = last && !last.cut ? Math.hypot(x - last.x, z - last.z) : 0;
   if (last && !last.cut && d < 0.4) return;
   skied += d;
-  const yaw = sk.heading + sk.tail;
+  const yaw = sk.heading + sk.tail + sk.swing;
+  // braking, each bite digs deeper until the snow gives way: a ladder across her track
+  const chop = physics.brake && sk.pull ? sk.slid * sk.slid * Math.min(1, Math.abs(sk.swing)) : 0;
   // skidding turns the skis across the path: each groove smears wider and shallower until the two run together
   // (a carve always slips a little, so the first 0.2 doesn't count)
   const across = Math.max(0, Math.abs(Math.sin(yaw - Math.atan2(sk.vel.x, -sk.vel.z))) - 0.2) / 0.8;
   const carve = SOFT + (1 - SOFT) * THREE.MathUtils.smoothstep(Math.abs(sk.edgeA), 0.35, 1.0);
   // the turn's inside: the right side when the edge angle is positive; a gentle turn barely marks it
   const inside = Math.sign(sk.edgeA) * THREE.MathUtils.smoothstep(Math.abs(sk.edgeA), 0.08, 0.5) / (1 + across * 3);
-  pts.push({ x, z, rx: Math.cos(yaw), rz: Math.sin(yaw), w: SKI_W + across * SKI_L * 0.45, a: across, d: carve / (1 + across * 3), in: inside, s: skied });
+  pts.push({ x, z, rx: Math.cos(yaw), rz: Math.sin(yaw), w: SKI_W + across * SKI_L * 0.45, a: across, d: carve / (1 + across * 3) + chop * CHOP, in: inside, s: skied });
   while (pts.length && skied - pts[0].s > FADE) { pts.shift(); painted = Math.max(0, painted - 1); }
 }
 

@@ -12,7 +12,9 @@ Sunnyside. What's in the game and what comes next is in the
   camera looks, Shift sprints, Ctrl walks; drag the mouse to turn the camera. Phone: drag on the left is the stick (short
   walks, longer runs, full sprints), drag on the right turns the camera. Space (or a quick tap) jumps.
   On phones, drag to steer, swipe down to pole, swipe up to brake. M or a two-finger tap opens the map.
-- Tab menu (three-finger tap on phones), for testing: Freecam, Crashes (off by default), New carving and jumps (off by default), collision shapes, Sound, speed
+  On a controller, the left stick steers, tucks (forward) and brakes (back), and spins and flips her in the air; the right
+  trigger loads and jumps, A poles, Y uses what is in reach (or takes her skis off), View opens the map, the right stick looks around.
+- Tab menu (three-finger tap on phones), for testing: Freecam, Crashes (off by default), New braking (off by default), New carving and jumps (on by default), collision shapes, Sound, speed
   readout (mph and frame rate), perf stats, pixel look, detailed runs (2 m), Noon / Golden hour / Night / Storm, and
   a start at the top or bottom of any lift.
 
@@ -46,6 +48,7 @@ No build step: `index.html` loads `src/main.js` as a module and three.js comes f
 | `src/objects.js` | Objects she can knock about or use: cones tumble, banners, poles and gates tip, the button's reach |
 | `src/collide.js` | Trunks, walls and boxes, and the bail tumble |
 | `src/input.js` | Keyboard and touch, read once per physics step into one snapshot |
+| `src/pad.js` | Controller: sticks, buttons and rumble |
 | `src/debug.js` | Tab menu, freecam, speed readout |
 | `src/play.js` | The game's flow (start, trip back up, lift rides) and the fixed 60 Hz physics step; one movement mode per `sk.mode` |
 | `src/audio.js` | Sound effects synthesized with Web Audio (ski hiss, wind, pole plants, landing thump) and the music player (songs crossfade, small-speaker filter) |

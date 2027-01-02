@@ -111,6 +111,8 @@ async function runAll() {
 }
 
 const { page, close } = await openGame();
+// SWITCH=feel:0,brake:1 sets Tab-menu physics switches first, to compare against recordings made with them that way
+await page.evaluate((sw) => { for (const q of sw.split(',').filter(Boolean)) { const [k, v] = q.split(':'); window.__golden.physics[k] = v === '1'; } }, process.env.SWITCH || '');
 const runs = await page.evaluate(runAll);
 await close();
 for (const r of runs) console.log(r.name.padEnd(14), JSON.stringify(r.seen));

@@ -26,6 +26,7 @@ import { updateLandforms } from './landforms.js';
 import { objects, updateObjects } from './objects.js';
 import { updateAudio } from './audio.js';
 import { updateWorldCollision } from './collview.js';
+import { pad, rumble } from './pad.js';
 import { MAP } from '../data/mountain.js';
 import './title.js';   // last: its input listeners run after audio.js's
 
@@ -39,6 +40,9 @@ let baseFov = 60, zoomIn = 0, roll = 0;
 let pops = 0, popT = -1;       // ollies seen, and s since the last one (-1: zoom done)
 // her heading as drawn: eased between the last two physics steps, like her position
 let heading = 0;
+const LOOK = { YAW: 2.4, UP: 1.1, EASE: 7 };     // rad round her and m down or up with the right stick full over
+let lookYaw = 0, lookUp = 0;
+const lookDir = new THREE.Vector3();
 function updateCamera(p, dt) {
   // back on skis: the chase camera picks up from where the on-foot camera looked
   if (footCam.on) { footCam.on = false; camDir.set(Math.sin(footCam.yaw), 0, -Math.cos(footCam.yaw)); }
@@ -49,13 +53,18 @@ function updateCamera(p, dt) {
   if (state.cameraSnap) camDir.copy(tmpC);
   else camDir.lerp(tmpC, 1 - Math.exp(-2.5 * dt)).normalize();
   const back = 4.0 + speed * 0.025, up = 1.85 + speed * 0.01;
-  camPos.copy(p).addScaledVector(camDir, -back);
-  camPos.y = p.y + up;
+  // the controller's right stick looks around her and springs back
+  lookYaw += (pad.lookX * LOOK.YAW - lookYaw) * (1 - Math.exp(-LOOK.EASE * dt));
+  lookUp += (pad.lookY * LOOK.UP - lookUp) * (1 - Math.exp(-LOOK.EASE * dt));
+  const view = lookDir.copy(camDir);
+  if (Math.abs(lookYaw) > 1e-3) view.applyAxisAngle(UP, -lookYaw);
+  camPos.copy(p).addScaledVector(view, -back);
+  camPos.y = p.y + up - lookUp;
   camPos.y = Math.max(camPos.y, groundY(camPos.x, camPos.z) + 1.5);
   if (state.cameraSnap) camera.position.copy(camPos);
   else camera.position.lerp(camPos, 1 - Math.exp(-7 * dt));
   camera.position.y = Math.max(camera.position.y, groundY(camera.position.x, camera.position.z) + 1.2);
-  look.copy(p).addScaledVector(camDir, 4);
+  look.copy(p).addScaledVector(view, 4);
   look.y = p.y + 1.0;
   camera.lookAt(look);
   // Motion feel: the camera tilts with her lean (up to 6 degrees), easing in.
@@ -130,7 +139,7 @@ function pickFrame() {
     return sk.airTime < MOVE.POP ? FRAMES.pop : FRAMES.air;   // legs still driving off the lip, then arms out
   }
   if (sk.landT > 0) return FRAMES.land;
-  if (sk.brake && speed > 1) return FRAMES.brake;
+  if (physics.brake ? Math.abs(sk.swing) > 0.35 : sk.brake && speed > 1) return FRAMES.brake;
   if (sk.charge > 0) return TRICK_FRAMES[Math.min(2, Math.floor(3 * sk.charge / SKI.OLLIE_CHARGE))];   // loading an ollie: she sinks
   if (sk.tuck) return FRAMES.tuck;
   if (sk.poleP >= 0) {
@@ -143,10 +152,15 @@ function pickFrame() {
   return FRAMES.stand;
 }
 
+let bites = 0;
 function updateSpray(p, dt) {
   const speed = sk.vel.length();
-  const amount = sk.mode === 'foot' ? 0 : sk.grounded && !sk.crashed ? Math.max(sk.brake ? 1 : 0, sk.skid * 1.5) : (sk.crashed && speed > 2 ? 0.8 : 0);
-  if (amount > 0.15 && speed > 3) {
+  const amount = sk.mode === 'foot' ? 0 : sk.grounded && !sk.crashed ? Math.max(sk.brake && !physics.brake ? 1 : 0, sk.skid * 1.5) : (sk.crashed && speed > 2 ? 0.8 : 0);
+  if (sk.bites !== bites) {       // braking, the snow gives way: a puff of it, and a knock in the controller
+    bites = sk.bites;
+    if (speed > 1) { spray.debt += 14 * sk.pull * Math.min(1, speed / 8); rumble(0.25 + 0.5 * sk.pull, 0.3 * sk.pull, 55); }
+  }
+  if ((amount > 0.15 && speed > 3) || (spray.debt >= 1 && speed > 1)) {
     spray.debt += amount * speed * 6 * dt;
     tmpA.set(Math.cos(heading), 0, Math.sin(heading));
     while (spray.debt >= 1) {
@@ -407,7 +421,7 @@ function drawFoot(p, dY) {
 }
 function render(alpha, dt) {
   const p = view.copy(sk.prev).lerp(sk.pos, alpha);
-  heading = sk.prevHeading + wrapAngle(sk.heading - sk.prevHeading) * alpha + sk.tail;   // ...and her tails slid out at the end of a turn
+  heading = sk.prevHeading + wrapAngle(sk.heading - sk.prevHeading) * alpha + sk.tail + sk.swing;   // ...and her tails slid out at the end of a turn, or the skis thrown sideways
   const snap = state.cameraSnap;
   state.workAll = snap;
   const riding = state.phase === 'ride' || state.phase === 'unload';
