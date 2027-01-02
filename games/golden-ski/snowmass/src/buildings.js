@@ -1128,6 +1128,93 @@ export function fillRocks(pagesInRange) {
   for (const m of rockMeshes) m.instanceMatrix.needsUpdate = true;
 }
 
+// ---------- Deadfall (2027-01-02): fallen and leaning logs in the aspen groves, a thick cap of snow along the top ----------
+// 3D, since a flat sprite log would swing round with the camera. One unit long along +x, radius 0.042, butt at x = 0;
+// scaled by the log's length. Three kinds (Jack: at least 3 variants of each environment asset): whole and snapped in two,
+// each in pale aspen with black scars or weathered grey dead conifer, and a fallen spruce, red-brown and still branchy,
+// in the conifer stands. Mesh = shape * 2 + bark (the spruce ignores bark).
+export const LOG_SHAPES = 3, LOG_VARIANTS = LOG_SHAPES * 2, LOG_MAX = 1200;
+const LOG_BARK = [[0.74, 0.72, 0.65], [0.5, 0.45, 0.4], [0.4, 0.28, 0.2]], LOG_SCAR = [[0.24, 0.22, 0.21], [0.3, 0.27, 0.25], [0.24, 0.17, 0.13]];
+const STUB = [[0.46, 0.42, 0.37], [0.46, 0.42, 0.37], [0.3, 0.22, 0.17]];
+const END_GRAIN = [0.7, 0.56, 0.38];
+function logGeo(shape, bark) {
+  if (shape === 2) bark = 2;
+  const R = 0.042, k = shape * 7 + bark * 3, bow = (x) => Math.sin(Math.PI * x) * R * (0.15 + 0.2 * hash2(k, 11));
+  const parts = [];                     // [geometry, what]
+  // a trunk piece from x0 to x1, lumpy rings; a broken end is splintered (its cap pulled out into points)
+  const piece = (x0, x1, break0, break1) => {
+    const L = x1 - x0, g = new THREE.CylinderGeometry(R * (1 - 0.28 * x1), R * (1 - 0.28 * x0), L, 9, Math.max(2, Math.round(L * 16)))
+      .rotateZ(-Math.PI / 2).translate(x0 + L / 2, 0, 0), p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      let x = p.getX(i);
+      const ring = Math.round(x * 16), lump = 0.92 + hash2(ring + k * 13, 5) * 0.16, y = p.getY(i), z = p.getZ(i);
+      const end = Math.abs(x - x1) < 1e-4 ? break1 : Math.abs(x - x0) < 1e-4 ? break0 : 0;
+      if (end) x += end * R * (0.3 + 1.6 * hash2(Math.round(y * 900) + k, Math.round(z * 900)));
+      p.setXYZ(i, x, y * lump + bow(x), z * lump + Math.sin(Math.PI * x * 2) * R * 0.3 * (hash2(k, 12) - 0.5));
+    }
+    parts.push([g, 'trunk']);
+  };
+  if (shape === 1) { piece(0, 0.5, 0, 1); piece(0.6, 1, -1, 0); }
+  else piece(0, 1, 0, 0);
+  // broken branch stubs, pointing every way but down; the spruce keeps many more, and longer, toward its top
+  const stubs = shape === 2 ? 16 : 6;
+  for (let s = 0; s < stubs; s++) {
+    const at = 0.15 + hash2(k * 31 + s, 7) * 0.8, a = (hash2(k * 17 + s, 3) - 0.5) * 3.2, len = R * (1.5 + hash2(k, s + 9) * 2.5) * (shape === 2 ? 0.8 + at * 1.6 : 1);
+    if (shape === 1 && at > 0.45 && at < 0.68) continue;
+    parts.push([new THREE.CylinderGeometry(R * 0.1, R * 0.22, len, 5).translate(0, len / 2 + R * 0.5, 0).rotateZ(-0.4).rotateX(a).translate(at, bow(at), 0), 'stub']);
+  }
+  const geos = parts.map(([g]) => g.index ? g.toNonIndexed() : g), n = geos.reduce((t, g) => t + g.attributes.position.count, 0);
+  const pos = new Float32Array(n * 3), what = [];
+  let o = 0;
+  geos.forEach((g, q) => { pos.set(g.attributes.position.array, o); o += g.attributes.position.array.length; for (let i = 0; i < g.attributes.position.count; i++) what.push(parts[q][1]); });
+  // the snow cap: lift the top of the trunk into a rounded pad, thinner toward the ends
+  for (let i = 0; i < n; i++) {
+    if (what[i] !== 'trunk') continue;
+    const x = pos[i * 3], y = pos[i * 3 + 1] - bow(x);
+    if (y > R * 0.15) pos[i * 3 + 1] = bow(x) + R * 0.15 + (y - R * 0.15) * (1.3 + 0.6 * Math.sin(Math.PI * Math.min(1, Math.max(0, x) * 1.15)));
+  }
+  // the far half of a snapped log kicked sideways and sunk a little where it landed
+  if (shape === 1) for (let i = 0; i < n; i++) {
+    const x = pos[i * 3] - 0.56, z = pos[i * 3 + 2];
+    if (x < 0) continue;
+    pos[i * 3] = 0.56 + x * Math.cos(0.32) - z * Math.sin(0.32); pos[i * 3 + 2] = x * Math.sin(0.32) + z * Math.cos(0.32); pos[i * 3 + 1] -= R * 0.35;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const c = new Float32Array(n * 3), h = new Float32Array(n), a = new THREE.Vector3(), b = new THREE.Vector3(), e = new THREE.Vector3();
+  for (let i = 0; i < n; i += 3) {
+    a.fromBufferAttribute(g.attributes.position, i); b.fromBufferAttribute(g.attributes.position, i + 1); e.fromBufferAttribute(g.attributes.position, i + 2);
+    const nn = b.clone().sub(a).cross(e.clone().sub(a)).normalize(), t = hash2(Math.floor(i / 6) + k * 101, k * 7 + 3), w = what[i];
+    let col = w === 'stub' ? STUB[bark] : Math.abs(nn.x) > 0.6 ? END_GRAIN : t < 0.13 ? LOG_SCAR[bark] : LOG_BARK[bark].map((v) => v * (0.9 + t * 0.12));
+    if (nn.y > 0.55 && w === 'trunk') col = SNOWCAP;
+    for (let j = 0; j < 3; j++) { c.set(col, (i + j) * 3); h[i + j] = pos[(i + j) * 3 + 1]; }
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  g.setAttribute('aH', new THREE.BufferAttribute(h, 1));
+  return g;
+}
+const logMeshes = [];
+for (let k = 0; k < LOG_VARIANTS; k++) {
+  const m = new THREE.InstancedMesh(logGeo(k >> 1, k & 1), modelMat, LOG_MAX);
+  m.count = 0; m.frustumCulled = false;
+  scene.add(m);
+  logMeshes.push(m);
+}
+const logE = new THREE.Euler(0, 0, 0, 'YZX');
+export function fillLogs(pagesInRange) {
+  for (const m of logMeshes) m.count = 0;
+  for (const pg of pagesInRange) {
+    for (const l of pg.logs) {
+      const m = logMeshes[l.v];
+      if (m.count >= LOG_MAX) continue;
+      rockQ.setFromEuler(logE.set(0, l.yaw, l.pitch));
+      rockM.compose(rockP.set(l.x, l.y, l.z), rockQ, rockS.set(l.len, l.len * l.fat, l.len * l.fat));
+      m.setMatrixAt(m.count++, rockM);
+    }
+  }
+  for (const m of logMeshes) m.instanceMatrix.needsUpdate = true;
+}
+
 // Chairlift terminal, from Jack's trip photos: a long closed pod on raked pylons, the turnaround ring sticking out of its
 // back, a deck and a black operator hut. Frame: wheel at x = z = 0, ground y = 0, line toward -z.
 const TCOL = { STEEL, DARK, UNDER: [0.1, 0.13, 0.22], SOFFIT: [0.36, 0.32, 0.27] };
