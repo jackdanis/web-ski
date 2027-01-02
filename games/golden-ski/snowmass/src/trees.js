@@ -118,9 +118,10 @@ export function dress(t) {
   if (kind0 === KIND.snowghost) { t.look = LOOK.snowghost; return t; }
   if (r(1) < 0.03 && t.y < 3400) {
     t.kind = KIND.snag; t.look = LOOK.snag;
-    const p = r(4);                                  // three dead trees: whole, snapped two thirds up, a tall stump
+    const p = r(4);                                  // dead trees: whole, snapped two thirds up, a tall splintered stump, a low wide one
     if (p < 0.4) { t.look = LOOK.snag_broken; t.height = 6 + r(5) * 5; }
-    else if (p < 0.7) { t.look = LOOK.snag_stump; t.height = 1.6 + r(5) * 1.4; }
+    else if (p < 0.58) { t.look = LOOK.snag_stump; t.height = 1.6 + r(5) * 1.4; }
+    else if (p < 0.72) { t.look = LOOK.snag_stump_b; t.height = 0.9 + r(5) * 0.6; }
   } else if (kind0 === KIND.aspen) {
     const p = r(2);
     if (t.y < 2750 && p < 0.2) { t.kind = KIND.oak; t.look = LOOK.oak; t.height = 2 + r(3) * 1.2; }
@@ -134,7 +135,7 @@ export function dress(t) {
     t.snow = snowyAt(t.x, t.z, t.y);
     t.look = LOOK[shape + (t.snow ? '_snow' : '_bare')];
   }
-  t.r = t.look === LOOK.snag_stump ? 0.25 : TRUNK_R[t.kind] * t.height;
+  t.r = t.look === LOOK.snag_stump ? 0.25 : t.look === LOOK.snag_stump_b ? 0.35 : TRUNK_R[t.kind] * t.height;
   return t;
 }
 export const pages = new Map();

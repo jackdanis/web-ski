@@ -116,36 +116,42 @@ def conifer(refs, out, name, ref, H, stretch, seed):
     # bump from the needle tone so clumps catch the light
     gx = np.gradient(tone, axis=1)
     nrm[..., 0] += gx * 0.6
-    save(out, f'{name}_bare', col, nrm, on)
     # Snow sits in rounded clumps on the branch tiers, as on the snowy fir ref: a few big pads near the tips,
     # lit on top, shaded underneath, a pixel proud of the branch. Clump spots come from ledges (lit above, shade below)
-    # and are spaced so pads don't merge into speckle.
-    sc, sn, so = col.copy(), nrm.copy(), on.copy()
+    # and are spaced so pads don't merge into speckle. The bare tree keeps a few small clumps out on its branch tips
+    # (Jack's trip photos: even the dark green spruces hold some), the snowy one is loaded.
     below = np.roll(L, -1, 0)
     ledge = on & ((L - below > 10) | up) & (tone > 0.2)
     spots = [(y, x) for y in range(2, H - 3) for x in range(W) if ledge[y, x]]
     rng.shuffle(spots)
-    taken = np.zeros((H, W), bool)
-    gap = 3 if H > 64 else 2
-    for y, x in sorted(spots, key=lambda p: -abs(t[p[0], p[1]]) + rng.random() * 0.8):
-        if taken[max(0, y - gap):y + gap + 1, max(0, x - gap - 1):x + gap + 2].any(): continue
-        if abs(t[y, x]) < 0.4 and rng.random() < 0.6: continue          # fewer pads deep in the crown
-        taken[y, x] = True
-        half = (2 if abs(t[y, x]) > 0.4 or H > 64 else 1) + int(rng.random() < 0.35 and H > 64)
-        sag = 1 if t[y, x] < 0 else -1                                   # pads droop toward the branch tip
-        for dx in range(-half, half + 1):
-            xx = x + dx
-            if not (0 <= xx < W): continue
-            lit = t[y, xx] < 0.3
-            edge = abs(dx) == half or (dx * -sag >= half - 1 and half > 1 and abs(t[y, x]) > 0.4)
-            top = y - 1 if not edge else y                     # rounded: the ends (and the tip side) a row lower
-            if top >= 0 and (on[top, xx] or not edge):
-                so[top, xx] = True; sc[top, xx] = SNOW[2 if lit else 1]; sn[top, xx] = (dx / (half + 1) * 0.5 + t[y, xx] * 0.2, 0.85, 0.5)
-            if on[y, xx] or abs(dx) < half:
-                so[y, xx] = True; sc[y, xx] = SNOW[1 if lit else 0]; sn[y, xx] = (dx / (half + 1) * 0.6, 0.35, 0.8)
-            if y + 1 < H and on[y + 1, xx] and abs(dx) < half and half > 1 and rng.random() < 0.6:
-                sc[y + 1, xx] = SNOW[0]; sn[y + 1, xx] = (0, -0.2, 0.95)     # underside in shade
+
+    def pads(sparse):
+        sc, sn, so = col.copy(), nrm.copy(), on.copy()
+        taken = np.zeros((H, W), bool)
+        gap = (3 if H > 64 else 2) * (2 if sparse else 1)
+        for y, x in sorted(spots, key=lambda p: -abs(t[p[0], p[1]]) + rng.random() * 0.8):
+            if taken[max(0, y - gap):y + gap + 1, max(0, x - gap - 1):x + gap + 2].any(): continue
+            if abs(t[y, x]) < 0.4 and rng.random() < 0.6: continue          # fewer pads deep in the crown
+            if sparse and (abs(t[y, x]) < 0.5 or rng.random() < 0.3): continue   # only out on the tips, and not every tip
+            taken[y, x] = True
+            half = (2 if H > 64 else 1) if sparse else (2 if abs(t[y, x]) > 0.4 or H > 64 else 1) + int(rng.random() < 0.35 and H > 64)
+            sag = 1 if t[y, x] < 0 else -1                                   # pads droop toward the branch tip
+            for dx in range(-half, half + 1):
+                xx = x + dx
+                if not (0 <= xx < W): continue
+                lit = t[y, xx] < 0.3
+                edge = abs(dx) == half or (dx * -sag >= half - 1 and half > 1 and abs(t[y, x]) > 0.4)
+                top = y - 1 if not edge else y                     # rounded: the ends (and the tip side) a row lower
+                if top >= 0 and (on[top, xx] or not edge):
+                    so[top, xx] = True; sc[top, xx] = SNOW[2 if lit else 1]; sn[top, xx] = (dx / (half + 1) * 0.5 + t[y, xx] * 0.2, 0.85, 0.5)
+                if on[y, xx] or abs(dx) < half:
+                    so[y, xx] = True; sc[y, xx] = SNOW[1 if lit else 0]; sn[y, xx] = (dx / (half + 1) * 0.6, 0.35, 0.8)
+                if y + 1 < H and on[y + 1, xx] and abs(dx) < half and half > 1 and rng.random() < 0.6:
+                    sc[y + 1, xx] = SNOW[0]; sn[y + 1, xx] = (0, -0.2, 0.95)     # underside in shade
+        return sc, sn, so
+    sc, sn, so = pads(False)
     save(out, f'{name}_snow', sc, sn, so)
+    save(out, f'{name}_bare', *pads(True))
 
 
 class Twigs:
@@ -235,7 +241,24 @@ def snag(out):
     save(out, 'snag', p.col, p.nrm, p.on)
 
 
-def snag_broken(out, name='snag_broken', W=30, H=112, r0=2.2, r1=3.6, stubs=9, seed=74):
+def snow_cap(p, thick, span=None):
+    """a snow pillow on top of whatever stands highest in each column (Jack's trip photos: rounded caps that hang over
+    the edges): thickest in the middle, a pixel of overhang each side, lit on top, shaded where it curls under"""
+    cols = [x for x in range(p.W) if p.on[:, x].any() and (span is None or span[0] <= x <= span[1])]
+    if not cols: return
+    a, b = min(cols), max(cols); mid = (a + b) / 2; half = (b - a) / 2 + 1
+    tops = {x: int(np.nonzero(p.on[:, x])[0].min()) for x in cols}
+    for x in range(a - 1, b + 2):
+        t0 = tops.get(x, tops[a] if x < a else tops[b])
+        u = (x - mid) / half
+        h = max(1, int(round(thick * np.sqrt(max(0, 1 - u * u)) + p.rng.uniform(-0.4, 0.4))))
+        for k in range(h + 1):
+            y = t0 - h + k + (1 if x < a or x > b else 0)
+            lit = u < 0.35 and k < h
+            p.put(x, y, SNOW[2 if lit and k < h - 1 else 1 if lit else 0], (u * 0.5, 0.8 if k < h - 1 else 0.2, 0.55))
+
+
+def snag_broken(out, name='snag_broken', W=30, H=112, r0=2.2, r1=3.6, stubs=9, seed=74, jag=2.2, cap=3):
     # a dead conifer snapped off two thirds up (Figma ref snag_broken): weathered grey-brown trunk with long cracks,
     # a few short level stubs, a jagged top of splinters showing pale tan wood inside
     M = W // 2
@@ -253,7 +276,7 @@ def snag_broken(out, name='snag_broken', W=30, H=112, r0=2.2, r1=3.6, stubs=9, s
     # the break: splinters across the width, the tallest on the left, tan where the wood shows
     R = int(round(rad(top + 16)))
     for x in range(-R, R + 1):
-        tip = top + int((x + R) * 2.2 + p.rng.uniform(0, 4)) if x != -R + 1 else top
+        tip = top + int((x + R) * jag + p.rng.uniform(0, 4 * jag / 2.2)) if x != -R + 1 else top
         for y in range(tip, top + 17):
             inner = y < tip + 2 or (y < top + 12 and abs(x) < R and p.rng.random() < 0.45)
             c = INNER[2 if x < 0 else 1] if inner else WEATHER[2 if x < R * 0.45 else 1]
@@ -264,6 +287,9 @@ def snag_broken(out, name='snag_broken', W=30, H=112, r0=2.2, r1=3.6, stubs=9, s
         side = p.rng.choice([-1, 1]); L = p.rng.uniform(2, 6)
         for s_ in np.arange(0, L, 0.7):
             p.put(lean(y) + side * (rad(y) + s_), y - s_ * 0.25, WEATHER[3] if side < 0 else WEATHER[2], (side * 0.4, 0.5, 0.75))
+            if s_ > 0.6 and cap: p.put(lean(y) + side * (rad(y) + s_), y - s_ * 0.25 - 1, SNOW[2 if side < 0 else 1], (0, 0.8, 0.55))   # a line of snow on each stub
+    if cap:
+        M0 = int(round(lean(top + 16))); snow_cap(p, cap, (M0 - R, M0 + R))     # on the trunk's top only, not out along the stubs
     save(out, name, p.col, p.nrm, p.on)
 
 
@@ -356,6 +382,7 @@ def willow(out, name, W, H, stems, seed):
 if __name__ == '__main__':
     refs, out = sys.argv[1], sys.argv[2]
     for name, args in CONIFERS.items(): conifer(refs, out, name, *args)
-    aspen_forked(out); aspen_young(out); snag(out); snag_broken(out); snag_broken(out, 'snag_stump', 18, 34, 3.6, 4.6, 0, 85); oak(out)
+    aspen_forked(out); aspen_young(out); snag(out); snag_broken(out); snag_broken(out, 'snag_stump', 18, 34, 3.6, 4.6, 0, 85, 1.2, 4)
+    snag_broken(out, 'snag_stump_b', 22, 24, 5.0, 5.8, 0, 86, 0.5, 5); oak(out)
     grass(out, 'grass_a', 36, 24, 26, 101); grass(out, 'grass_b', 26, 18, 16, 102); weeds(out)
     willow(out, 'willow_a', 60, 44, 26, 111); willow(out, 'willow_b', 42, 30, 20, 112)

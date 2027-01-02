@@ -1209,7 +1209,7 @@ export function addKitBuilding(b, kind) {
   bucket(STAND_INS, b.x, b.z, ...P);
 }
 
-// ---------- Rocks: displaced icosahedra, snow on up-facing faces ----------
+// ---------- Rocks: displaced icosahedra under a snow pillow ----------
 export const ROCK_VARIANTS = 6, ROCK_MAX = 2500;
 export function rockGeo(k) {
   const g = new THREE.IcosahedronGeometry(1, 1), p = g.attributes.position, v = new THREE.Vector3();
@@ -1221,17 +1221,51 @@ export function rockGeo(k) {
     v.multiplyScalar(d); v.y = Math.max(v.y, -0.25);
     p.setXYZ(i, v.x * sx, (v.y + 0.25) * sy, v.z * sz);
   }
-  const c = new Float32Array(p.count * 3), h = new Float32Array(p.count), a = new THREE.Vector3(), b = new THREE.Vector3(), e = new THREE.Vector3();
-  for (let i = 0; i < p.count; i += 3) {
-    a.fromBufferAttribute(p, i); b.fromBufferAttribute(p, i + 1); e.fromBufferAttribute(p, i + 2);
+  // the snow pillow (2027-01-02, Jack's trip photos): a rounded cap sitting on the top that hangs past the rock's
+  // shoulders, in three shapes: a dome, a pillow slumped to one side, a thin wide overhang
+  const cap = snowCap(g, k % 3, k);
+  const rn = p.count, all = new Float32Array((rn + cap.length / 3) * 3);
+  all.set(p.array.slice(0, rn * 3)); all.set(cap, rn * 3);
+  const rock = new THREE.BufferGeometry();
+  rock.setAttribute('position', new THREE.BufferAttribute(all, 3));
+  const P = rock.attributes.position, n3 = P.count;
+  const c = new Float32Array(n3 * 3), h = new Float32Array(n3), a = new THREE.Vector3(), b = new THREE.Vector3(), e = new THREE.Vector3();
+  for (let i = 0; i < n3; i += 3) {
+    a.fromBufferAttribute(P, i); b.fromBufferAttribute(P, i + 1); e.fromBufferAttribute(P, i + 2);
     const n = b.clone().sub(a).cross(e.clone().sub(a)).normalize();
     const t = hash2(i + k, k * 3);
-    const col = n.y > 0.5 ? SNOWCAP : [0.5 + t * 0.08, 0.46 + t * 0.06, 0.41 + t * 0.05];
-    for (let j = 0; j < 3; j++) { c.set(col, (i + j) * 3); h[i + j] = p.getY(i + j); }
+    const col = i >= rn ? (n.y > 0.35 ? SNOWCAP : CAP_SHADE) : [0.5 + t * 0.08, 0.46 + t * 0.06, 0.41 + t * 0.05];   // grey rock under its cap
+    for (let j = 0; j < 3; j++) { c.set(col, (i + j) * 3); h[i + j] = P.getY(i + j); }
   }
-  g.setAttribute('color', new THREE.BufferAttribute(c, 3));
-  g.setAttribute('aH', new THREE.BufferAttribute(h, 1));
-  return g;
+  rock.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  rock.setAttribute('aH', new THREE.BufferAttribute(h, 1));
+  return rock;
+}
+const CAP_SHADE = [0.74, 0.8, 0.92];
+// A snow cap for a rock-like geometry (non-indexed, y up, foot at y = 0): fitted to the part of the shape above
+// 70% of its height, its underside flat there so it overhangs the shoulders. Returns triangle positions.
+function snowCap(geo, shape, k) {
+  const p = geo.attributes.position;
+  let top = 0;
+  for (let i = 0; i < p.count; i++) top = Math.max(top, p.getY(i));
+  const cut = top * (shape === 2 ? 0.78 : 0.68);
+  let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+  for (let i = 0; i < p.count; i++) if (p.getY(i) > cut) {
+    x0 = Math.min(x0, p.getX(i)); x1 = Math.max(x1, p.getX(i)); z0 = Math.min(z0, p.getZ(i)); z1 = Math.max(z1, p.getZ(i));
+  }
+  const over = [1.14, 1.1, 1.26][shape], rx = (x1 - x0) / 2 * over, rz = (z1 - z0) / 2 * over, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+  const th = (top - cut) * [1.35, 1.15, 1.15][shape] + 0.06;
+  const g = new THREE.IcosahedronGeometry(1, 1), q = g.attributes.position, v = new THREE.Vector3();
+  for (let i = 0; i < q.count; i++) {
+    v.fromBufferAttribute(q, i);
+    const lump = 0.94 + hash2(Math.round(v.x * 40) + k * 71, Math.round(v.y * 40) + Math.round(v.z * 40) * 5) * 0.12;
+    let y = v.y >= 0 ? v.y * lump : v.y * 0.12;                    // rounded top, a thin soft lip underneath
+    let x = v.x * lump, z = v.z * lump;
+    if (shape === 1) { y *= 1 + 0.25 * x; x += 0.12 * (1 - y); }     // slumped: thicker and drooping toward +x
+    if (shape === 2 && v.y < 0.2) y -= 0.35 * Math.max(0, Math.hypot(x, z) - 0.7);  // the wide lip bends down over the edge
+    q.setXYZ(i, cx + x * rx, cut + y * th, cz + z * rz);
+  }
+  return q.array;
 }
 const rockMeshes = [];
 for (let k = 0; k < ROCK_VARIANTS; k++) {
