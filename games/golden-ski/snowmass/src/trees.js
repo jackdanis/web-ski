@@ -4,7 +4,7 @@ import { state } from './state.js';
 import { CLUMP, FILL_NEAR, TREE_FAR, TREE_NEAR, clamp, ease, hash2 } from './config.js';
 import { CELL, EDGE_TREES, H, LIFT_CUT, NX, NZ, PAGE, RUNF, X0, Z0, runDist, addObstacle, aspen, conifer, groundY, inBuilding, isRock, patchEdge } from './world.js';
 import { LIGHT, LIGHT_GLSL, SH_SIZE, TREE_KINDS, camera, queueWork, scene, stormImgs, treeImgs, workKey } from './scene.js';
-import { ROCK_VARIANTS, fillRocks } from './buildings.js';
+import { ROCK_VARIANTS, fillLogs, fillRocks } from './buildings.js';
 
 // ---------- Trees ----------
 // Camera-facing upright billboards from one atlas, lit from normal maps. Built per 320 m page from the cover map
@@ -118,6 +118,9 @@ export function dress(t) {
   if (kind0 === KIND.snowghost) { t.look = LOOK.snowghost; return t; }
   if (r(1) < 0.03 && t.y < 3400) {
     t.kind = KIND.snag; t.look = LOOK.snag;
+    const p = r(4);                                  // three dead trees: whole, snapped two thirds up, a tall stump
+    if (p < 0.4) { t.look = LOOK.snag_broken; t.height = 6 + r(5) * 5; }
+    else if (p < 0.7) { t.look = LOOK.snag_stump; t.height = 1.6 + r(5) * 1.4; }
   } else if (kind0 === KIND.aspen) {
     const p = r(2);
     if (t.y < 2750 && p < 0.2) { t.kind = KIND.oak; t.look = LOOK.oak; t.height = 2 + r(3) * 1.2; }
@@ -131,7 +134,7 @@ export function dress(t) {
     t.snow = snowyAt(t.x, t.z, t.y);
     t.look = LOOK[shape + (t.snow ? '_snow' : '_bare')];
   }
-  t.r = TRUNK_R[t.kind] * t.height;
+  t.r = t.look === LOOK.snag_stump ? 0.25 : TRUNK_R[t.kind] * t.height;
   return t;
 }
 export const pages = new Map();
@@ -139,7 +142,7 @@ export function makePage(pi, pj) {
   const key = pi * 1000 + pj;
   let pg = pages.get(key);
   if (pg) return pg;
-  const list = [], rocks = [];
+  const list = [], rocks = [], logs = [];
   for (let j = pj * PAGE; j < Math.min((pj + 1) * PAGE, NZ); j++) {
     for (let i = pi * PAGE; i < Math.min((pi + 1) * PAGE, NX); i++) {
       const k = j * NX + i, h = H[k];
@@ -160,6 +163,7 @@ export function makePage(pi, pj) {
       const c = conifer(k), a = aspen(k);
       grassCell(list, i, j, k, h, a);
       willowCell(list, i, j, k, h, c, a);
+      logCell(logs, i, j, k, h, c, a);
       if (c + a < 0.05) continue;
       if (state.RUN_AREA && state.RUN_AREA[k] < EDGE_TREES * 2) continue;   // edge trees stand here instead
       // Up to two trees a cell where the forest is thick. Real Colorado heights (spruce 15-24 m, fir 12-20, aspen 10-15).
@@ -187,7 +191,7 @@ export function makePage(pi, pj) {
   }
   // run props, bucketed by page
   for (const t of PROPS.get(key) || []) list.push(t);
-  pg = Object.assign({ list, rocks }, pageData(list, pi, pj));
+  pg = Object.assign({ list, rocks, logs }, pageData(list, pi, pj));
   pages.set(key, pg);
   const P = PAGE * CELL, px = X0 + pi * P, pz = Z0 + pj * P;
   if (state.shAt && Math.max(Math.abs(px + P / 2 - state.shAt.x), Math.abs(pz + P / 2 - state.shAt.z)) < SH_SIZE / 2 + P / 2 + 60) state.shDirty = true;
@@ -235,6 +239,33 @@ function willowCell(list, i, j, k, h, c, a) {
       list.push({ x, z, y: groundY(x, z) - 0.15, height: big ? 1.0 + s(4) * 0.6 : 0.6 + s(4) * 0.4, r: 0, kind: look, look, fill: 1, grass: 1 });
     }
   }
+}
+// Deadfall (2027-01-02): fallen aspen logs lying in the snow in the aspen groves, whole or snapped in two, now and then one
+// leaning up on its stump or a neighbour; grey dead conifer logs where the stand is mixed, fallen spruces in the conifers. Solid like trunks: a row of short circles.
+const LOG_TOP = 3300;
+function logCell(logs, i, j, k, h, c, a) {
+  if (h > LOG_TOP || a + c < 0.15) return;
+  const r = (u) => hash2(i * 29 + u * 613, j * 31 - u * 97);
+  if (r(1) > 0.1 * Math.max(a, c * 0.6)) return;
+  const len = 4 + r(2) * 4.5, yaw = r(3) * Math.PI * 2, dx = Math.cos(yaw), dz = -Math.sin(yaw);
+  const x = X0 + (i + (r(4) - 0.5) * 0.6) * CELL, z = Z0 + (j + (r(5) - 0.5) * 0.6) * CELL;
+  const mx = x + dx * len / 2, mz = z + dz * len / 2;
+  // off the groomed runs at both ends and the middle: the 2 m tiles where loaded, else the 10 m run map
+  const ex = x + dx * len, ez = z + dz * len, off = (px, pz) => (patchEdge(px, pz) ?? runDist(k) - 4) > 2.5;
+  if (!off(x, z) || !off(mx, mz) || !off(ex, ez) || inBuilding(mx, mz, len / 2 + 1)) return;
+  const fat = 0.85 + r(6) * 0.3, rad = 0.042 * len * fat;
+  const spruce = c > a && r(10) < 0.7, shape = spruce ? 2 : r(11) < 0.5 ? 0 : 1;
+  const lean = r(7) < 0.35 && shape !== 1, y0 = groundY(x, z) + rad * 0.35;
+  const y1 = lean ? groundY(x + dx * len, z + dz * len) + 0.9 + r(8) * 1.1 : groundY(x + dx * len, z + dz * len) + rad * 0.2;
+  const pitch = Math.atan2(y1 - y0, len), v = shape * 2 + (c > a * 0.7 && r(9) < 0.5 ? 1 : 0);
+  const l = { x, z, y: y0, len, yaw, pitch, fat, v, parts: [] };
+  // circles every 1.5 m along it, blocking from the snow up to the top of the log
+  for (let s = 0.75; s < len; s += 1.5) {
+    const px = x + dx * s, pz = z + dz * s, top = y0 + (y1 - y0) * s / len + rad * 1.6, gy = groundY(px, pz);
+    const o = { x: px, z: pz, y: gy, height: (top - gy) / 0.8, r: rad, what: 'log' };
+    l.parts.push(o); addObstacle(o);
+  }
+  logs.push(l);
 }
 // near: every tree, sorted into 4 x 4 squares of 80 m (sub[q]..sub[q + 1]) so only nearby squares are sent.
 // far: one clump per 32 m square of 3+ trees, as tall as its tallest main-kind tree; smaller squares and props stay single.
@@ -420,7 +451,7 @@ export function updateTrees(force) {
     buf.needsUpdate = true;
     geo.instanceCount = k;
   }
-  if (newPage || force) fillRocks(inRange);
+  if (newPage || force) { fillRocks(inRange); fillLogs(inRange); }
 }
 const PROPS = new Map();                       // tree page -> props, merged into that page's trees
 export function addProp(t) {

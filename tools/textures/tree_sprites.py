@@ -235,6 +235,38 @@ def snag(out):
     save(out, 'snag', p.col, p.nrm, p.on)
 
 
+def snag_broken(out, name='snag_broken', W=30, H=112, r0=2.2, r1=3.6, stubs=9, seed=74):
+    # a dead conifer snapped off two thirds up (Figma ref snag_broken): weathered grey-brown trunk with long cracks,
+    # a few short level stubs, a jagged top of splinters showing pale tan wood inside
+    M = W // 2
+    p = Twigs(W, H, seed)
+    lean = lambda y: M + 0.5 * np.sin((H - y) / 30)
+    WEATHER = np.array([[100, 94, 88], [146, 138, 128], [182, 174, 162], [206, 198, 184]])
+    INNER = np.array([[142, 108, 70], [190, 152, 100], [220, 190, 140]])
+    top = 4
+    rad = lambda y: r0 + (r1 - r0) * ((y - top) / (H - top)) ** 0.8
+    p.trunk(lean, top + 16, H, rad(top + 16), r1, WEATHER, knots=False)
+    # long vertical cracks
+    for k in range(max(2, H // 18)):
+        u = p.rng.uniform(-0.7, 0.5); y0 = p.rng.uniform(top + 14, H - 6); L = p.rng.uniform(4, min(26, H / 3))
+        for y in range(int(y0), int(min(H - 2, y0 + L))): p.put(lean(y) + u * rad(y), y, KNOT, (0, 0.05, 1))
+    # the break: splinters across the width, the tallest on the left, tan where the wood shows
+    R = int(round(rad(top + 16)))
+    for x in range(-R, R + 1):
+        tip = top + int((x + R) * 2.2 + p.rng.uniform(0, 4)) if x != -R + 1 else top
+        for y in range(tip, top + 17):
+            inner = y < tip + 2 or (y < top + 12 and abs(x) < R and p.rng.random() < 0.45)
+            c = INNER[2 if x < 0 else 1] if inner else WEATHER[2 if x < R * 0.45 else 1]
+            p.put(lean(y) + x, y, c, (x / R * 0.6, 0.5 if inner else 0.1, 0.75))
+    for y in range(top + 9, top + 15): p.put(lean(y) + 0.5, y, KNOT, (0, 0.1, 1))    # the hollow under the break
+    # short broken stubs, nearly level
+    for y in np.linspace(top + 20, H * 0.75, stubs):
+        side = p.rng.choice([-1, 1]); L = p.rng.uniform(2, 6)
+        for s_ in np.arange(0, L, 0.7):
+            p.put(lean(y) + side * (rad(y) + s_), y - s_ * 0.25, WEATHER[3] if side < 0 else WEATHER[2], (side * 0.4, 0.5, 0.75))
+    save(out, name, p.col, p.nrm, p.on)
+
+
 def oak(out):
     # finer than v1: more pixels per metre, single-pixel stems and only a scatter of dry leaves
     W, H = 84, 56
@@ -324,6 +356,6 @@ def willow(out, name, W, H, stems, seed):
 if __name__ == '__main__':
     refs, out = sys.argv[1], sys.argv[2]
     for name, args in CONIFERS.items(): conifer(refs, out, name, *args)
-    aspen_forked(out); aspen_young(out); snag(out); oak(out)
+    aspen_forked(out); aspen_young(out); snag(out); snag_broken(out); snag_broken(out, 'snag_stump', 18, 34, 3.6, 4.6, 0, 85); oak(out)
     grass(out, 'grass_a', 36, 24, 26, 101); grass(out, 'grass_b', 26, 18, 16, 102); weeds(out)
     willow(out, 'willow_a', 60, 44, 26, 111); willow(out, 'willow_b', 42, 30, 20, 112)

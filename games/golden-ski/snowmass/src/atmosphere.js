@@ -68,6 +68,7 @@ function paintShadows(force) {
   forPages(ox - 60, oz - 60, ox + SH_SIZE + 60, oz + SH_SIZE + 60, (pg) => {
     for (const t of pg.list) if (!t.grass) one(t.x, t.z, t.height, t.height * atlas.rects[t.look ?? t.kind].aspect * 0.32);
     for (const r of pg.rocks) one(r.x, r.z, r.height, r.s * 0.8);
+    for (const l of pg.logs || []) for (const o of l.parts) one(o.x, o.z, o.height * 0.8, o.r * 3);
   });
   for (const c of casters) one(c.x, c.z, c.h, c.w);
   g.setTransform(1, 0, 0, 1, 0, 0);

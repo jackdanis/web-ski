@@ -146,7 +146,9 @@ export const TREE_KINDS = ['spruce', 'fir', 'aspen', 'snowghost', 'pole', 'sign'
   // dry grass and weed stalks through the snow (2027-01-02), drawn near only, no collision
   'grass_a', 'grass_b', 'weeds',
   // willow brush at run edges (2027-01-02), same layer and rules as the grass
-  'willow_a', 'willow_b'];
+  'willow_a', 'willow_b',
+  // a dead conifer snapped off two thirds up and a tall broken stump (2027-01-02); solid, so after the thin range
+  'snag_broken', 'snag_stump'];
 const loadImg = (n) => new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = asset(n); });
 export const treeImgs = await Promise.all(TREE_KINDS.flatMap((k) => [k, k + '_n']).map((n) => loadImg(`sprites/${n}`)));
 // storm: the snow-plastered spruce replaces the spruce
