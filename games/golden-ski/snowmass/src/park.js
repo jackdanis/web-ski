@@ -6,7 +6,7 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.m
 import { state } from './state.js';
 import { GROUND_ADD, KICKERS, SOLIDS, sampleBase, samplePatch } from './world.js';
 import { camera, scene } from './scene.js';
-import { DARK, RING_FAR, SNOWCAP, STEEL, merge, modelMat, part } from './buildings.js';
+import { DARK, RING_FAR, SNOWCAP, STEEL, TILES, merge, modelMat, part } from './buildings.js';
 
 const ease = (t) => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); };
 const bB = { h: 0, gx: 0, gz: 0 };
@@ -62,14 +62,16 @@ const ROLLERS = { pts: [[372.8, -3258.2], [389.0, -3277.2]], n: 3, h: 1.2, w: 6 
 const SPINE = { at: [510.9, -3406.6], half: 7, h: 1.6, w: 4.5 };
 // the updrift (pin 5) between the park and Lunchline: polyline, height, half width at the base, ends eased over
 const BERM = { pts: [[550, -3385], [556, -3430], [545, -3470], [532, -3492]], h: 2.5, w: 7.5, ends: 12 };
-// the bridge (pin 6): Lunchline (Upper) runs through a corrugated metal half-circle culvert set into the snow, and the
+// the bridge (pin 6): Lunchline (Upper) runs through a short arched tunnel under a stone bridge (Jack's Coney Express
+// and Lunchline videos, 2026-12-28: grey stone headwalls, a light concrete arch, a dark railing along the deck), and the
 // park rides over it on one bank of packed snow: up from below Cabin's medium kicker, keeping right, over the culvert,
 // then down toward the large kicker. over: the bank point above the culvert; top: half width of the bank's flat top;
 // side: m the bank's sides drop per m
 const BANK = { pts: [[530, -3448], [511, -3478], [520, -3524], [545.5, -3568.2]], over: 2, top: 8, side: 0.5 };
-// along Lunchline; m of snow over the crown; a0..a1 m along the axis from c, set below to the bank's whole footprint, so
-// the snow bridge is one piece from portal to portal
-const CULVERT = { c: [520, -3524], ax: [-0.625, -0.781], r: 4, a0: 0, a1: 0, cover: 2.5 };
+// along Lunchline; m of snow over the crown; half: m from c to each portal (the deck is about 10 m wide across
+// Lunchline on the satellite image); beyond the portals the bank is cut back from the road in snow slopes of 'cut' m
+// per m, so each portal shows a stone headwall
+const CULVERT = { c: [520, -3524], ax: [-0.625, -0.781], r: 4, a0: -5, a1: 5, half: 5, cover: 2.5, cut: 0.9 };
 
 // nearest point on a polyline: s along it, d away
 function polyline(pts) {
@@ -107,23 +109,19 @@ function bankY(x, z) {
   bankLine.near(x, z, sd);
   return bankTop(sd[0]) - Math.max(0, sd[1] - BANK.top) * BANK.side;
 }
-// the culvert runs on until the bank's sides are down to the snow on both its edges, plus a little metal showing
-{
-  const C = CULVERT, deep = (a) => [-C.r, 0, C.r].some((t) => {
-    const x = C.c[0] + C.ax[0] * a - C.ax[1] * t, z = C.c[1] + C.ax[1] * a + C.ax[0] * t;
-    return bankY(x, z) - base(x, z) > 0.3;
-  });
-  for (const sg of [-1, 1]) {
-    let a = 0;
-    while (deep(a + sg) && Math.abs(a) < 80) a += sg;
-    C[sg < 0 ? 'a0' : 'a1'] = a + sg * 1.5;
-  }
-}
 // the snow over the culvert: the bank's surface, never below the metal
 function capY(x, z) {
   const C = CULVERT, dx = x - C.c[0], dz = z - C.c[1], a = dx * C.ax[0] + dz * C.ax[1], t = dz * C.ax[0] - dx * C.ax[1];
   const arch = base(C.c[0] + C.ax[0] * a, C.c[1] + C.ax[1] * a) - 0.3 + Math.sqrt(Math.max(0, C.r * C.r - t * t));
   return Math.max(bankY(x, z), arch + 0.2);
+}
+// a point in the bridge's frame: a along Lunchline from c, t across it
+const culvAT = (x, z) => { const dx = x - CULVERT.c[0], dz = z - CULVERT.c[1]; return [dx * CULVERT.ax[0] + dz * CULVERT.ax[1], dz * CULVERT.ax[0] - dx * CULVERT.ax[1]]; };
+// the most snow the bank may hold over the natural ground beyond the portals: Lunchline's road stays open, with snow
+// slopes rising from its edges
+function cutH(x, z) {
+  const [a, t] = culvAT(x, z);
+  return Math.abs(a) <= CULVERT.half ? 1e9 : Math.max(0, Math.abs(t) - (CULVERT.r + 0.5)) * CULVERT.cut;
 }
 // under the arch
 function inCulvert(x, z) {
@@ -181,7 +179,7 @@ const spineK = (() => {
   });
 })();
 // the bank: open where the culvert runs through it, so Lunchline skiers ride the snow inside
-const bankK = pathFeature(BANK.pts, BANK.top + 28, (s, d, x, z) => inCulvert(x, z) ? 0 : bankTop(s) - Math.max(0, d - BANK.top) * BANK.side - base(x, z));
+const bankK = pathFeature(BANK.pts, BANK.top + 28, (s, d, x, z) => inCulvert(x, z) ? 0 : Math.min(cutH(x, z), bankTop(s) - Math.max(0, d - BANK.top) * BANK.side - base(x, z)));
 // Every jib faces along its lane (Jack's laser notes batch 6, pin 3: point them along the course, not down the fall
 // line): toward the next jib's start in its lane, the last one as the one before it. The stair box, the wall ride and
 // the gate face along the right lane's start.
@@ -244,11 +242,11 @@ GROUND_ADD.push((x, z, out, feet) => {
 });
 
 // ---------- meshes ----------
-const CULV = [[0.62, 0.64, 0.68], [0.5, 0.52, 0.56]], BOX_TOP = [0.78, 0.8, 0.84], TUBE = [0.25, 0.42, 0.62];
+const ARCH = [0.84, 0.84, 0.82], ARCH_IN = [0.7, 0.7, 0.68], STONE = [1.45, 1.43, 1.4], RAILING = [0.17, 0.13, 0.11], BOX_TOP = [0.78, 0.8, 0.84], TUBE = [0.25, 0.42, 0.62];
 // Jack's photos: gold rails on gold posts, red-sided boxes, a grey rainbow box, red wall ride and gate, wooden stairs
 const GOLD = [0.86, 0.64, 0.22], RED = [0.72, 0.12, 0.1], GREY = [0.58, 0.6, 0.64], WOOD = [0.5, 0.36, 0.24], WOOD_D = [0.3, 0.22, 0.16], WHITE = [0.95, 0.95, 0.97];
 // a smooth surface between two edge lines sampled along u: a(u), b(u) give [x,y,z] in world; both windings
-function sheet(n, a, b, col, o) {
+function sheet(n, a, b, col, o, tile = -1) {
   const pos = [];
   for (let i = 0; i < n; i++) {
     const p = a(i / n), q = a((i + 1) / n), r = b((i + 1) / n), t = b(i / n);
@@ -256,8 +254,8 @@ function sheet(n, a, b, col, o) {
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  return part(g, col);
-}   // corrugation: light and dark rings
+  return part(g, col, undefined, tile);
+}
 const ex = new THREE.Vector3(), ey = new THREE.Vector3(), ez = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), M = new THREE.Matrix4();
 // a box from a to b (its centre line), w wide, h tall, local origin o
 function beam(a, b, w, h, col, o) {
@@ -272,8 +270,8 @@ function beam(a, b, w, h, col, o) {
 const along = (t, u, v, dy = 0) => [t.x + t.fx * u - t.fz * v, topY(t, u, v) + dy, t.z + t.fz * u + t.fx * v];
 function buildMesh() {
   const o = [CULVERT.c[0], bank.yC, CULVERT.c[1]], P = [], C = CULVERT, SEG = 16, STEP = 0.5;
-  // culvert: a half circle on the snow along its axis, rings of light and dark for the corrugation, seen from both sides
-  for (let a = C.a0, i = 0; a < C.a1 - 1e-6; a += STEP, i++) {
+  // the tunnel: a smooth concrete half circle on the snow along its axis, seen from both sides
+  for (let a = C.a0; a < C.a1 - 1e-6; a += STEP) {
     const pos = [];
     const ring = (aa) => {
       const cx = C.c[0] + C.ax[0] * aa, cz = C.c[1] + C.ax[1] * aa, y = base(cx, cz) - 0.3, R = [];
@@ -290,9 +288,9 @@ function buildMesh() {
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    P.push(part(g, CULV[i & 1]));
+    P.push(part(g, ARCH_IN));
   }
-  // the snow packed over it: the bank's surface, never below the metal, closed at both ends down to the arch
+  // the snow packed over it: the bank's surface, never below the arch
   const at = (a, t) => {
     const cx = C.c[0] + C.ax[0] * a, cz = C.c[1] + C.ax[1] * a, x = cx - C.ax[1] * t, z = cz + C.ax[0] * t;
     const arch = base(cx, cz) - 0.3 + Math.sqrt(Math.max(0, C.r * C.r - t * t));
@@ -305,14 +303,46 @@ function buildMesh() {
     cap.push(...p.slice(0, 3), ...r.slice(0, 3), ...q.slice(0, 3), ...p.slice(0, 3), ...t.slice(0, 3), ...r.slice(0, 3));
     cap.push(...p.slice(0, 3), ...q.slice(0, 3), ...r.slice(0, 3), ...p.slice(0, 3), ...r.slice(0, 3), ...t.slice(0, 3));
   }
-  for (const a of [C.a0, C.a1]) for (let k = 0; k < N; k++) {
-    const t0 = -W + k * STEP, p = at(a, t0), q = at(a, t0 + STEP);
-    const pl = [p[0], p[3], p[2]], ql = [q[0], q[3], q[2]];
-    cap.push(...pl, ...q.slice(0, 3), ...p.slice(0, 3), ...pl, ...ql, ...q.slice(0, 3), ...pl, ...p.slice(0, 3), ...q.slice(0, 3), ...pl, ...q.slice(0, 3), ...ql);
-  }
   const cg = new THREE.BufferGeometry();
   cg.setAttribute('position', new THREE.Float32BufferAttribute(cap, 3));
   P.push(part(cg, SNOWCAP));
+  // each portal: a grey stone headwall up to the snow on the deck and the bank beside it, a light concrete ring round
+  // the arch, a dark railing along the deck's edge
+  for (const sg of [-1, 1]) {
+    const a = sg * C.half, cx = C.c[0] + C.ax[0] * a, cz = C.c[1] + C.ax[1] * a;
+    const pt = (t, y, out = 0) => [cx - C.ax[1] * t + C.ax[0] * sg * out, y, cz + C.ax[0] * t + C.ax[1] * sg * out];
+    const gy = (t) => base(cx - C.ax[1] * t, cz + C.ax[0] * t);
+    const arch = (t) => base(cx, cz) - 0.3 + Math.sqrt(Math.max(0, C.r * C.r - t * t));
+    // the wall's top: the snow just inside the portal, plus a low parapet; it runs out where the bank is down to the cut
+    const snowAt = (t) => { const x = cx - C.ax[1] * t, z = cz + C.ax[0] * t; return Math.abs(t) < C.r + 0.75 ? capY(x, z) : bankY(x, z); };
+    const over = (t) => snowAt(t) - gy(t) - Math.max(0, Math.abs(t) - (C.r + 0.5)) * C.cut;
+    let TW = C.r + 0.5;
+    while (TW < 30 && Math.max(over(TW + 0.5), over(-TW - 0.5)) > 0.2) TW += 0.5;
+    const top = (t) => Math.max(gy(t) + 0.3, snowAt(t) + 0.35), TH = 0.7;
+    const n = Math.round(2 * TW / 0.5);
+    // face: from the top down to the arch under it, or into the snow beside it; back face and top cap make it solid-looking
+    const bot = (t) => Math.abs(t) < C.r ? arch(t) : gy(t) - 0.5;
+    for (let i = 0; i < n; i++) {
+      const t0 = -TW + i * 0.5, t1 = t0 + 0.5;
+      // split strips that straddle the arch's springing line so the arch edge stays round
+      P.push(sheet(4, (u) => pt(t0 + 0.5 * u, top(t0 + 0.5 * u), 0.02), (u) => pt(t0 + 0.5 * u, bot(t0 + 0.5 * u), 0.02), STONE, o, TILES.stone));
+      P.push(sheet(1, (u) => pt(t0 + 0.5 * u, top(t0 + 0.5 * u), 0.02), (u) => pt(t0 + 0.5 * u, top(t0 + 0.5 * u), -TH), STONE, o, TILES.stone));
+    }
+    // the ring round the arch, a little proud of the stone
+    const RING = 0.45, ringPt = (th, rr) => pt(rr * Math.cos(th), base(cx, cz) - 0.3 + rr * Math.sin(th), 0.1);
+    P.push(sheet(SEG * 2, (u) => ringPt(Math.PI * u, C.r), (u) => ringPt(Math.PI * u, C.r + RING), ARCH, o));
+    // railing along the deck: posts every 1.6 m, a top rail and a mid rail, where the wall stands over 1 m above the snow
+    // in front of it
+    const RT = C.r + 3.5;
+    for (let t = -RT; t <= RT + 1e-6; t += 1.6) {
+      const y = top(t), b = pt(t, y, -0.25);
+      P.push(beam(b, [b[0], y + 1.1, b[2]], 0.08, 0.08, RAILING, o));
+    }
+    for (const h of [1.05, 0.55]) for (let t = -RT; t < RT - 1e-6; t += 0.8) {
+      P.push(beam(pt(t, top(t) + h, -0.25), pt(t + 0.8, top(t + 0.8) + h, -0.25), 0.06, 0.06, RAILING, o));
+    }
+    C['tw' + sg] = TW;
+  }
   // boxes and the wall: one smooth top, sides down into the snow (no steps); rails and tubes: a gold bar on gold posts
   for (const r of JIBS) {
     const q = r.top, sink = 0.6, n = Math.max(8, Math.round(q.len / 0.5));
@@ -367,6 +397,15 @@ const culvertWalls = [];
     const w = { x: C.c[0] + C.ax[0] * a - C.ax[1] * t, z: C.c[1] + C.ax[1] * a + C.ax[0] * t, y: 0, hx, hy: 1.2, hz: 0.15, c: Math.cos(yaw), s: Math.sin(yaw), what: 'culvert' };
     culvertWalls.push(w);
     SOLIDS.push(w);
+  }
+}
+// the headwalls beside each arch
+{
+  const C = CULVERT, yaw = Math.atan2(C.ax[1], C.ax[0]);
+  for (const sg of [-1, 1]) for (const side of [-1, 1]) {
+    const a = sg * (C.half + 0.3), t = side * (C.r + 2.5);
+    const w = { x: C.c[0] + C.ax[0] * a - C.ax[1] * t, z: C.c[1] + C.ax[1] * a + C.ax[0] * t, y: 0, hx: 0.35, hy: 2, hz: 2.5, c: Math.cos(yaw), s: Math.sin(yaw), what: 'bridge', yOff: 1.5 };
+    culvertWalls.push(w); SOLIDS.push(w);
   }
 }
 // gate posts and the wall's high side
