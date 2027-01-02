@@ -242,10 +242,10 @@ const KICK_AT = [                                              // m down the run
   // the park's jump zones from the trail map (Jack 2026-11-11): M/L top, M/L mid, M/L lower, S/M bottom, each pair side by
   // side; the Cabin kickers above make one of each pair
   { at: [517.0, -3412.0], size: 'large', face: [0.332, -0.943] },     // top, beside Cabin's medium
-  // mid, below the bridge: moved in beside Coney Express and made bigger (Jack's Coney video, 2027-01-02: the big
-  // jump sits right beside the lift line)
-  { at: [507.0, -3659.0], size: 'large', along: 'Cabin' },
-  { at: [524.0, -3651.0], size: 'xl', along: 'Cabin' },
+  // mid, below the bridge: beside Coney Express and bigger (Jack's Coney video, 2027-01-02: the big jump sits right beside
+  // the lift line), on the roll 40 m below the bridge, where the scan ground's run-in is steep enough to fly them
+  { at: [526.0, -3694.0], size: 'large', along: 'Cabin' },
+  { at: [543.0, -3686.0], size: 'xl', along: 'Cabin' },
   { at: [591.0, -3786.0], size: 'medium', along: 'Cabin' },    // lower, beside Cabin's large
   { at: [896.0, -4265.0], size: 'medium', along: 'Cabin' },    // bottom, beside Cabin's small
   { at: [2417.7, -3868.7], size: 'lip' },                      // laser note 8 (2026-10-27): "can we make it a bit larger?"
