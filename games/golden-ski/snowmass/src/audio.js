@@ -17,13 +17,14 @@ const MUSIC_VOL = 0.35;               // music under the effects
 const XFADE = 4;                      // s of crossfade between songs
 const SONGS = ['jack-jazz.mp3'].map((f) => `assets/music/${f}`);
 
-let ctx = null, master, noise;
+let ctx = null, master, noise, windTone = 0, windT = 0;
 let hiss, scrape, wind;
 let was = { bites: 0, grounded: true, crashed: false, poleP: -1, air: 0 };
 const music = { decks: [], cur: 0, song: 0, fails: 0, on: false };
 
 function noiseBuffer() {
-  const b = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+  // 10 s long, so no loop is short enough to hear it repeat (a 2 s one was audible)
+  const b = ctx.createBuffer(1, ctx.sampleRate * 10, ctx.sampleRate);
   const d = b.getChannelData(0);
   for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   return b;
@@ -50,8 +51,8 @@ function start() {
   master.connect(ctx.destination);
   noise = noiseBuffer();
   hiss = loop('bandpass', 2500, 0.6, 0);
-  scrape = loop('bandpass', 700, 1.4, 0.5);
-  wind = loop('lowpass', 400, 0.9, 1.1);
+  scrape = loop('bandpass', 700, 1.4, 3.3);
+  wind = loop('lowpass', 400, 0.9, 6.7);
   startMusic();
 }
 
@@ -169,7 +170,10 @@ export function updateAudio() {
   // Wind: grows with speed squared, and the mountain's own wind (wind.js) gusts on top of it, heard even standing still.
   const gust = 0.7 + 0.45 * WIND.gust, air = clamp(WIND.speed / 12, 0, 1);
   set(wind.gain.gain, skiing ? 0.65 * v * v * gust + 0.18 * air * air : 0, 0.15);
-  set(wind.filter.frequency, 250 + 900 * v + 500 * WIND.gust);
+  // Its tone: a slow copy of the gust moves it only a little, so gusts swell the volume without a siren wobble.
+  const dt = Math.min(0.1, ctx.currentTime - windT); windT = ctx.currentTime;
+  windTone += (WIND.gust - windTone) * (1 - Math.exp(-dt / 1.5));
+  set(wind.filter.frequency, 250 + 900 * v + 120 * windTone);
 
   if (skiing) {
     const p = sk.poleP;
