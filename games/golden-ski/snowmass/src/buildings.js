@@ -8,11 +8,11 @@ import { LIGHT, LIGHT_GLSL, camera, loadTex, scene, stationN, stationT } from '.
 // aH: height above the model's base, so ground shadows only darken the bottom. aT: atlas tile (u, v in tiles, tile + 1;
 // 0 = plain color); the tile's color and normal map apply up close and fade to the tile's average past ~300 m.
 export const TILES = { hood: 0, deck: 1, siding: 2, window: 3, roofSnow: 4, concrete: 5, cabin: 6, steel: 7, pad: 8, metalRoof: 9,
-  darkPanel: 10, cedar: 11, stone: 12, curtain: 13, posterA: 14, posterB: 15, posterC: 16, podGlass: 17, podSkirt: 18, boards: 19 };
+  darkPanel: 10, cedar: 11, stone: 12, curtain: 13, posterA: 14, posterB: 15, posterC: 16, podGlass: 17, podSkirt: 18, boards: 19, pane: 20 };
 const TILE_AVG = [[0.14, 0.276, 0.588], [0.448, 0.352, 0.271], [0.469, 0.337, 0.225], [0.288, 0.298, 0.349], [0.943, 0.962, 1.0], [0.594, 0.575, 0.536],
   [0.135, 0.152, 0.181], [0.638, 0.658, 0.686], [0.745, 0.115, 0.096], [0.271, 0.281, 0.301], [0.148, 0.153, 0.167], [0.591, 0.387, 0.219],
   [0.399, 0.378, 0.352], [0.247, 0.307, 0.38], [0.541, 0.573, 0.616], [0.389, 0.325, 0.326], [0.614, 0.505, 0.493],
-  [0.146, 0.17, 0.231], [0.882, 0.882, 0.882], [0.141, 0.148, 0.172]];
+  [0.146, 0.17, 0.231], [0.882, 0.882, 0.882], [0.141, 0.148, 0.172], [0.222, 0.248, 0.284]];
 while (TILE_AVG.length < 32) TILE_AVG.push([1, 1, 1]);
 export const modelMat = new THREE.ShaderMaterial({
   vertexColors: true,
@@ -242,7 +242,7 @@ export const BOX = (w, h, l, x = 0, y = 0, z = 0) => new THREE.BoxGeometry(w, h,
 // ground on a slope, in a stone base dug into the hill, or between two parts of one building. Checked when the
 // buildings are flushed, once every building's solid box exists.
 const PROBE = 0.45;
-function win(g, M) {
+function win(g, M, col = WIN, tile = TILES.window) {
   g.computeBoundingBox();
   const b = g.boundingBox, c = b.getCenter(new THREE.Vector3()), thinX = b.max.x - b.min.x < b.max.z - b.min.z;
   const probes = [-1, 1].map((s) => {
@@ -250,7 +250,8 @@ function win(g, M) {
     const sill = p.clone(); sill.y = b.min.y;
     return [p.applyMatrix4(M), sill.applyMatrix4(M).y];
   });
-  const out = part(g, WIN, M, TILES.window);
+  // TILES.pane maps once onto each pane by its own UVs (a whole window per tile); other tiles repeat every 4 m
+  const out = tile === TILES.pane ? partUV(g, col, tile).applyMatrix4(M) : part(g, col, M, tile);
   out.userData.probes = probes;
   return out;
 }
@@ -329,40 +330,115 @@ export function addSamsKnob(b) {
   solidBox(x, z, yaw, w, l, bot, H + 2, "Sam's Knob");
 }
 
-// UP4Pizza (pin 22, refs in references/buildings/up4pizza/): a tight rust-red board-and-batten cabin under a tall
-// shed roof, big windows on the run side under grey corrugated awnings, a grey band of lap siding at the bottom,
-// and ski racks on the slope just above it.
-const UP_RED = [1.25, 0.82, 0.78], UP_GREY = [0.6, 0.6, 0.6], UP_ROOF = [0.32, 0.33, 0.36];
+// UP4Pizza (pin 22; refs in references/buildings/up4pizza/ and Jack's trip photos, 2026-12): a rust-red board-and-batten
+// lodge whose gable end faces up the slope, toward the run. The ridge sits right of centre, so the left slope is long
+// and the right one short with a deep overhang. A lower wing on the left under a low snowy roof, grey lap siding along
+// the bottom, two rows of windows under grey awnings, the UP4 PIZZA sign high on the gable, a small snow-roofed entry
+// on the deck. On the deck: black Adirondack chairs along its edge, red picnic tables; more tables and the ski racks
+// out on the snow in front.
+const UP_RED = [1.25, 0.82, 0.78], UP_GREY = [1.05, 1.05, 1.08], UP_ROOF = [0.32, 0.33, 0.36], UP_TABLE = [0.78, 0.2, 0.2],
+  UP_CHAIR = [0.16, 0.16, 0.18], UP_GLASS = [1, 1, 1], UP_AWN = [0.62, 0.63, 0.66], UP_DECK = [0.55, 0.55, 0.56];
+function profileBlock(pts, l) {              // a wall block from its 2D end profile (x, y), l long along local z
+  const s = new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y)));
+  return new THREE.ExtrudeGeometry(s, { depth: l, bevelEnabled: false }).translate(0, 0, -l / 2);
+}
+function up4Sign() {
+  const cv = document.createElement('canvas');
+  cv.width = 256; cv.height = 64;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#8e3b2c'; g.fillRect(0, 0, 256, 64);
+  g.fillStyle = '#f4f1ea'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = 'bold 34px sans-serif'; g.fillText('UP4 PIZZA', 128, 26);
+  g.font = 'bold 11px sans-serif'; g.fillText('SNOWMASS', 128, 52);
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
 export function addUp4Pizza(b, uphill) {
-  const { x, z, yaw, w, l, bot, ground } = b, { W, L, m } = frameOf(b), M = m(bot), dy = ground - bot;
-  const lo = dy + 4.5, hi = dy + 9.0;
-  const P = [
-    part(shed(W, L, lo, hi), UP_RED, M, TILES.siding),
-    part(BOX(W + 0.1, 1.4, L + 0.1, 0, dy, 0), UP_GREY, M, TILES.concrete),
-  ];
-  // roof: a thin slab along the slope with snow on it
-  const run = Math.hypot(W, hi - lo), ang = Math.atan2(hi - lo, W);
-  const slab = (t, col, lift) => part(BOX(run + 1.2, t, L + 1.2, 0, -t / 2, 0).applyMatrix4(new THREE.Matrix4().makeRotationZ(ang)).translate(0, (lo + hi) / 2 + lift, 0), col, M);
-  P.push(slab(0.3, UP_ROOF, 0.15), slab(0.12, SNOWCAP, 0.4));
-  // run side: two rows of windows, an awning over each row
-  const zf = L / 2 + 0.05, n = Math.max(2, Math.floor((W - 2) / 2.6)), ww = (W - 2) / n;
-  for (const [y0, h] of [[dy + 1.6, 2.3], [dy + 4.6, 2.0]]) {
-    for (let k = 0; k < n; k++) P.push(win(BOX(ww - 0.35, h, 0.08, -(W - 2) / 2 + (k + 0.5) * ww, y0, zf), M));
-    P.push(part(BOX(W - 1.4, 0.12, 1.4, 0, y0 + h + 0.25, zf + 0.6).applyMatrix4(new THREE.Matrix4().makeRotationX(0)), UP_GREY, M, TILES.metalRoof));
+  const { x, z, yaw, w, l, bot, ground } = b;
+  // turn the frame so local +z (the gable end) points up the slope
+  let k = 0, best = -2;
+  for (let q = 0; q < 4; q++) { const a = yaw + q * Math.PI / 2, d = Math.sin(a) * uphill[0] + Math.cos(a) * uphill[1]; if (d > best) { best = d; k = q; } }
+  const ry = yaw + k * Math.PI / 2, F = k % 2 ? l : w, D = k % 2 ? w : l, M = placeM(x, bot, z, ry);
+  const at = (u, v) => new THREE.Vector3(u, 0, v).applyMatrix4(M);
+  const gy = (u, v) => { const p = at(u, v); return groundY(p.x, p.z) - bot; };
+  const dy = Math.max(gy(-F / 2, D / 2), gy(F / 2, D / 2), gy(0, D / 2)) + 0.05;   // deck level: the snow at the front
+  const pane = (g, m) => win(g, m, UP_GLASS, TILES.pane);
+  const P = [], rotY = new THREE.Matrix4().makeRotationY(Math.PI / 2);
+  // the main block: wing on the left a third of the face, main block the rest
+  const WW = Math.max(4.5, F * 0.34), MW = F - WW, mx = -F / 2 + WW + MW / 2, base = dy + 1.3;
+  const ex0 = -MW / 2, ex1 = MW / 2, rx = MW * 0.18, eL = base + 4.0, eR = base + 4.8, rH = base + 8.6;
+  P.push(part(BOX(MW + 0.08, base, D + 0.08, mx, 0, 0), UP_GREY, M, TILES.concrete));                          // grey lap base
+  P.push(part(profileBlock([[ex0, base], [ex1, base], [ex1, eR], [rx, rH], [ex0, eL]], D).translate(mx, 0, 0), UP_RED, M, TILES.siding));
+  // roof: one slab per slope, running past the walls, snow on top; the short right slope overhangs deep
+  const slope = (x0, y0, x1, y1, over, t, col, lift) => {
+    const len = Math.hypot(x1 - x0, y1 - y0) + over, a = Math.atan2(y1 - y0, x1 - x0);
+    const g = BOX(len, t, D + 1.4, 0, -t / 2, 0).applyMatrix4(new THREE.Matrix4().makeRotationZ(a)).translate(mx + (x0 + x1) / 2, (y0 + y1) / 2 + lift, 0);
+    return part(g, col, M, col === UP_ROOF ? TILES.metalRoof : -1);
+  };
+  const ovL = 0.9, ovR = 1.8;
+  const lx0 = ex0 - ovL, ly0 = eL - (rH - eL) / (rx - ex0) * ovL, rx1 = ex1 + ovR, ry1 = eR - (rH - eR) / (ex1 - rx) * ovR;
+  for (const [t, col, lift] of [[0.3, UP_ROOF, 0.18], [0.14, SNOWCAP, 0.42]]) {
+    P.push(slope(lx0, ly0, rx, rH, 0.2, t, col, lift), slope(rx, rH, rx1, ry1, 0.2, t, col, lift));
   }
-  P.push(part(BOX(1.3, 2.3, 0.1, W / 2 - 1.2, dy, zf + 0.02), DARK, M));                                           // door
+  P.push(part(new THREE.CylinderGeometry(0.18, 0.18, 1.6, 8).translate(mx + rx - 1.2, rH, -D / 4), UP_CHAIR, M));  // stovepipe
+  // the wing: set back a metre, low roof sloping to the front and back, snow on it
+  const wx = -F / 2 + WW / 2, wD = D - 1.2, wz = -0.6, wH = base + 2.6;
+  P.push(part(BOX(WW + 0.08, base, wD + 0.08, wx, 0, wz), UP_GREY, M, TILES.concrete), part(BOX(WW, wH - base, wD, wx, base, wz), UP_RED, M, TILES.siding));
+  P.push(part(gable(wD + 1.0, WW + 0.8, 1.3).applyMatrix4(rotY).translate(wx - 0.4, wH, wz), UP_ROOF, M, TILES.metalRoof));
+  P.push(part(gable(wD + 0.6, WW + 0.4, 1.2).applyMatrix4(rotY).translate(wx - 0.4, wH + 0.18, wz), SNOWCAP, M));
+  // gable end windows: lower row across the main block, upper row on its right, a grey awning over each
+  const zf = D / 2 + 0.05, awn = (x0, x1, y) => part(BOX(x1 - x0 + 0.8, 0.16, 1.9, 0, -0.08, 0.95).applyMatrix4(new THREE.Matrix4().makeRotationX(0.22)).translate((x0 + x1) / 2, y + 0.1, zf), UP_AWN, M);
+  const row = (x0, x1, n, y, h) => { const s = (x1 - x0) / n; for (let q = 0; q < n; q++) P.push(pane(BOX(s - 0.45, h, 0.08, x0 + (q + 0.5) * s, y, zf), M)); };
+  const lx = mx + ex0 + 1.0, hx = mx + ex1 - 0.8;
+  row(lx + 2.2, hx, 3, base + 0.3, 2.2); P.push(awn(lx + 2.2, hx, base + 2.75));
+  row(mx - 0.6, hx, 2, base + 3.4, 1.6); P.push(awn(mx - 0.6, hx, base + 5.15));
+  // the entry: a small box on the deck at the left of the main block, a thick snow cap, a dark door
+  const en = [lx + 1.0, 2.4, 1.8];
+  P.push(part(BOX(en[1], 2.9, en[2], en[0], dy, zf + en[2] / 2), UP_RED, M, TILES.siding));
+  P.push(part(BOX(en[1] + 0.5, 0.45, en[2] + 0.5, en[0], dy + 2.9, zf + en[2] / 2), SNOWCAP, M));
+  P.push(part(BOX(1.1, 2.2, 0.08, en[0], dy, zf + en[2] + 0.04), DARK, M));
+  // wing front: a pair of windows; back wall: a row on each floor (the valley view)
+  row(wx - WW / 2 + 0.6, wx + WW / 2 - 0.6, 2, base + 0.3, 1.5);
+  for (const [y, h] of [[base + 0.3, 2.0], [base + 3.4, 1.4]]) {
+    const n = Math.max(2, Math.floor(MW / 3)), s = (MW - 2) / n;
+    for (let q = 0; q < n; q++) P.push(pane(BOX(s - 0.5, h, 0.08, mx - (MW - 2) / 2 + (q + 0.5) * s, y, -D / 2 - 0.05), M));
+  }
+  // the deck: grey boards in front of both blocks, its skirt down to the snow
+  const dD = 4.2, dz = D / 2 + dD / 2;
+  P.push(part(BOX(F, 0.3, dD, 0, dy - 0.3, dz), UP_DECK, M, TILES.deck));
+  P.push(part(BOX(F, dy, 0.1, 0, 0, D / 2 + dD), UP_GREY, M, TILES.concrete));
+  // Adirondack chairs along the deck edge, facing out; picnic tables on the deck and on the snow below it
+  const chair = (cx, cz, yy) => {
+    const cm = new THREE.Matrix4().makeTranslation(cx, yy, cz);
+    P.push(part(BOX(0.7, 0.08, 0.75).applyMatrix4(new THREE.Matrix4().makeRotationX(-0.15)).translate(0, 0.38, 0), UP_CHAIR, M.clone().multiply(cm)));
+    P.push(part(BOX(0.7, 0.9, 0.08).applyMatrix4(new THREE.Matrix4().makeRotationX(-0.35)).translate(0, 0.35, -0.38), UP_CHAIR, M.clone().multiply(cm)));
+    for (const s of [-1, 1]) P.push(part(BOX(0.08, 0.62, 0.8, s * 0.36, 0, 0), UP_CHAIR, M.clone().multiply(cm)));
+  };
+  for (let q = 0; q < 6; q++) chair(mx - MW / 2 + 1.8 + q * (MW - 2.6) / 5, D / 2 + dD - 0.6, dy);
+  const table = (cx, cz, yy, solid) => {
+    const tm = M.clone().multiply(new THREE.Matrix4().makeTranslation(cx, yy, cz));
+    P.push(part(BOX(1.8, 0.07, 0.8, 0, 0.72, 0), UP_TABLE, tm));
+    for (const s of [-1, 1]) P.push(part(BOX(1.8, 0.06, 0.28, 0, 0.42, s * 0.65), UP_TABLE, tm), part(BOX(0.08, 0.74, 1.5, s * 0.7, 0, 0), UP_TABLE, tm));
+    if (solid) { const p = at(cx, cz); solidBox(p.x, p.z, ry, 1.8, 1.6, bot + yy, 0.8, 'picnic table'); }
+  };
+  table(wx, D / 2 + 1.6, dy, false); table(mx - MW / 4, D / 2 + 1.5, dy, false);
+  for (const [u, v] of [[F / 2 - 4.5, D / 2 + dD + 2.6], [F / 2 - 1.0, D / 2 + dD + 4.2], [F / 2 + 1.8, D / 2 + dD + 1.8]]) table(u, v, gy(u, v) - 0.05, true);
   bucket(STAND_INS, x, z, ...P);
-  solidBox(x, z, yaw, w, l, bot, hi + 0.5, 'UP4Pizza');
-  // ski racks: two 6 m racks of steel rails on legs, end to end across the slope, 6 m above the cabin
-  const [ux, uz] = uphill, d = Math.max(w, l) / 2 + 6, cx = x + ux * d, cz = z + uz * d, ry = Math.atan2(ux, uz) + Math.PI / 2;
-  const R = [];
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 1.1).translate(mx + rx * 0.3 - 0.9, base + 5.9, zf + 0.03).applyMatrix4(M),
+    new THREE.MeshBasicMaterial({ map: up4Sign() }));
+  addRinged(sign, 0, 400);
+  { const c = at(mx, 0); solidBox(c.x, c.z, ry, MW, D, bot, rH, 'UP4Pizza'); }
+  { const c = at(wx, wz); solidBox(c.x, c.z, ry, WW, wD, bot, wH + 1, 'UP4Pizza'); }
+  // ski racks: two 6 m racks of steel rails on legs, end to end along the front, on the snow in front of the wing
+  const R = [], rr = ry + Math.PI / 2;
   for (const off of [-3.3, 3.3]) {
-    const rx = cx + Math.sin(ry) * off, rz = cz + Math.cos(ry) * off, gy = groundY(rx, rz) - 0.1, rm = placeM(rx, gy, rz, ry);
+    const u = -F / 4 + off, v = D / 2 + dD + 3.5, p = at(u, v), g2 = groundY(p.x, p.z) - 0.1, rm = placeM(p.x, g2, p.z, rr);
     for (const s of [-1, 1]) for (const hgt of [0.55, 0.95]) R.push(part(BOX(0.06, 0.06, 6, s * 0.25, hgt, 0), STEEL, rm));
     for (const t of [-2.8, 0, 2.8]) for (const s of [-1, 1]) R.push(part(BOX(0.06, 1.0, 0.06, s * 0.25, 0, t), STEEL, rm));
-    solidBox(rx, rz, ry, 0.6, 6, gy, 1.0, 'ski rack');
+    solidBox(p.x, p.z, rr, 0.6, 6, g2, 1.0, 'ski rack');
   }
-  bucket(STAND_INS, cx, cz, ...R);
+  bucket(STAND_INS, x, z, ...R);
 }
 
 // Trail-map stand (pin 20): a large wooden board on two log posts, a big log across the top, the game's own map on
