@@ -5,6 +5,7 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.m
 import { SOLIDS, groundY, nearSolid, sampleBase } from './world.js';
 import { BOX, DARK, SNOWCAP, STEEL, TILES, addMapStand, bucket, part, placeM, propBatch } from './buildings.js';
 import { liftPaths } from './lifts.js';
+import { SNOWCATS } from '../data/objects.js';
 
 const CYL = (r0, r1, h, n = 10) => new THREE.CylinderGeometry(r0, r1, h, n);
 const bB = { h: 0, gx: 0, gz: 0 };
@@ -17,7 +18,9 @@ const solid = (x, z, yaw, w, l, y0, h, what) => SOLIDS.push({ x, z, y: y0 + h / 
 // ---------- Models: local +z is the front ----------
 const GREY = [0.62, 0.64, 0.68], RED = [0.78, 0.13, 0.1], WHITE = [0.95, 0.96, 1.0], BLACK = [0.08, 0.08, 0.09];
 const WIN = [1.1, 1.1, 1.15], ORANGE = [1.0, 0.45, 0.08], WOOD = [0.62, 0.47, 0.36];
-// a snowcat: red body and cab on black tracks, a grey blade in front, the tiller behind, an orange light on the roof
+// a snowcat, as parked by Lynn Britt Cabin in the trip video: charcoal body and glass cab on black tracks, snow on the
+// roof and deck, a grey blade in front, the tiller behind with its pink finisher flap, an orange light on the roof
+const CAT = [0.16, 0.16, 0.18], FLAP = [0.95, 0.3, 0.55];
 function snowcat() {
   const P = [];
   for (const s of [-1, 1]) {
@@ -25,16 +28,17 @@ function snowcat() {
     P.push(part(CYL(0.45, 0.45, 1.1, 8).rotateZ(Math.PI / 2).translate(s * 1.75, 0.45, 2.5), BLACK));
     P.push(part(CYL(0.45, 0.45, 1.1, 8).rotateZ(Math.PI / 2).translate(s * 1.75, 0.45, -2.5), BLACK));
   }
-  P.push(part(BOX(2.5, 1.0, 4.6, 0, 0.6, 0), RED));
-  P.push(part(BOX(2.3, 1.5, 2.0, 0, 1.6, 0.5), RED));
+  P.push(part(BOX(2.5, 1.0, 4.6, 0, 0.6, 0), CAT));
+  P.push(part(BOX(2.3, 1.5, 2.0, 0, 1.6, 0.5), CAT));
   P.push(part(BOX(2.32, 0.8, 1.6, 0, 2.15, 0.55), WIN, null, TILES.window));
   P.push(part(BOX(2.1, 0.8, 0.1, 0, 2.1, 1.52), WIN, null, TILES.window));
   P.push(part(BOX(2.4, 0.12, 2.1, 0, 3.1, 0.5), SNOWCAP));
+  P.push(part(BOX(2.3, 0.1, 1.7, 0, 1.6, -1.4), SNOWCAP));                                                        // snow on the rear deck
   P.push(part(BOX(1.2, 0.18, 0.3, 0, 3.22, 0.5), ORANGE));
   P.push(part(BOX(4.6, 1.1, 0.25, 0, 0.1, 3.4).applyMatrix4(new THREE.Matrix4().makeRotationX(-0.15)), GREY));     // blade
   for (const s of [-1, 1]) P.push(part(BOX(0.18, 0.18, 1.2, s * 1.0, 0.6, 2.8), STEEL));                       // blade arms
   P.push(part(CYL(0.45, 0.45, 4.2, 10).rotateZ(Math.PI / 2).translate(0, 0.45, -3.4), GREY));                      // tiller
-  P.push(part(BOX(4.2, 0.12, 1.4, 0, 0.0, -4.0), DARK));                                                          // comb
+  P.push(part(BOX(4.2, 0.7, 0.1, 0, 0.2, -3.95).applyMatrix4(new THREE.Matrix4().makeRotationX(0.12)), FLAP));                                                          // finisher flap
   return P;
 }
 // ski patrol hut: red board walls, a white cross on the front and both sides, a snowy gable roof, a door and a window
@@ -103,14 +107,11 @@ function place(parts, x, z, yaw, dy = 0, y = null) {
 }
 const LIFT = (n) => liftPaths.find((l) => l.name === n);
 export function addMountainProps() {
-  // snowcats: three in a row beside the Max Park maintenance buildings, blades facing down the slope
-  {
-    const [fx, fz] = fall(-372, -2868), ax = -fz, az = fx, yaw = Math.atan2(fx, fz);
-    for (let k = 0; k < 3; k++) {
-      const x = -372 + ax * (k - 1) * 6, z = -2868 + az * (k - 1) * 6;
-      place(snowcat(), x, z, yaw, -0.1);
-      solid(x, z, yaw, 4.6, 8.2, groundY(x, z) - 0.5, 3.6, 'snowcat');
-    }
+  // snowcats: parked where data/objects.js SNOWCATS lists them
+  for (const [x, z, deg] of SNOWCATS) {
+    const [fx, fz] = fall(x, z), yaw = deg === undefined ? Math.atan2(fx, fz) : deg * Math.PI / 180;
+    place(snowcat(), x, z, yaw, -0.1);
+    solid(x, z, yaw, 4.6, 8.2, groundY(x, z) - 0.5, 3.6, 'snowcat');
   }
   // patrol huts: beside the top terminal of the high lifts, on the side away from the lift line, clear of buildings
   for (const n of ['Big Burn', 'High Alpine', 'Elk Camp', 'Sheer Bliss', 'Cirque T-Bar']) {

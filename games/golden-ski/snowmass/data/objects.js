@@ -41,3 +41,9 @@ export const PLACED = [
     return [g % 2 ? 'gate_blue' : 'gate_red', 275 + 0.5 * a + 0.867 * off, -4218 - 0.867 * a + 0.5 * off];
   }),
 ];
+
+// Parked snowcats: [x, z, the way the blade points (degrees, 0 = south; left out = down the slope)]. Fixed and solid.
+export const SNOWCATS = [
+  [-372.4, -2862, 266], [-372, -2868, 266], [-371.6, -2874, 266],   // Max Park maintenance buildings, in a row
+  [818, -4147, 250], [829, -4143, 235],                 // Lynn Britt Cabin (trip video IMG_4560)
+];
