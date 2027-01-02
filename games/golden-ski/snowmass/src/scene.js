@@ -413,19 +413,17 @@ export const terrainMat = new THREE.ShaderMaterial({
             vec2 on = step(vec2(0.45), vec2(hash(vec2(id.x, floor(al / 14.0))), hash(vec2(id.y + 50.0, floor(al / 18.0)))));
             vec2 gr = (1.0 - smoothstep(0.05, 0.1, abs(tf - 0.16))) * on;                  // a pair of grooves
             alb *= mix(vec3(1.0), vec3(0.78, 0.84, 0.97), max(gr.x, gr.y) * sn.g * (1.0 - clump) * (1.0 - rimOnly) * close);
-            // chunks: rounded blocks of a few sizes, lit from their own slope, each with a dark foot
-            vec2 q = vP.xz * 3.0 + (vec2(vnoise(vP.xz * 5.0), vnoise(vP.xz * 5.0 + 40.0)) - 0.5) * 0.55, c0 = floor(q), to = vec2(0.0);   // ragged outlines
-            float best = 9.0;
-            for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
-              vec2 c = c0 + vec2(float(i), float(j));
-              float h = hash(c + 31.0), r = h < clump * 0.72 ? 0.25 + 0.6 * h * hash(c + 63.0) + 0.25 * step(0.9, hash(c + 77.0)) : 0.001;   // thinner at a ribbon's sides
-              vec2 v = q - (c + 0.2 + 0.6 * vec2(hash(c), hash(c + 17.0)));
-              float d = length(v) / r;
-              if (d < best) { best = d; to = v / r; }
+            // crumbled snow: soft heaps at three sizes, swelling out of the smooth snow at a ribbon's sides and sinking
+            // back into it, the hollows between a little bluer
+            float k = smoothstep(0.0, 0.7, clump) * close;
+            if (k > 0.0) {
+              const float E = 0.12;
+              vec2 w = vP.xz + (vec2(vnoise(vP.xz * 1.3), vnoise(vP.xz * 1.3 + 40.0)) - 0.5) * 0.25;
+              #define HEAP(p) (vnoise((p) * 1.8) * 0.45 + vnoise((p) * 3.9 + 11.0) * 0.35 + vnoise((p) * 7.5 + 23.0) * 0.2)
+              float hp = HEAP(w), hx = HEAP(w + vec2(E, 0.0)), hz = HEAP(w + vec2(0.0, E));
+              n = normalize(n - vec3(hx - hp, 0.0, hz - hp) / E * 0.3 * k);
+              alb *= mix(vec3(1.0), vec3(0.86, 0.91, 0.99), k * (1.0 - smoothstep(0.32, 0.5, hp)));
             }
-            float k = min(1.0, clump * 2.0) * close;
-            if (best < 1.0) { n = normalize(n + vec3(to.x, 0.0, to.y) * smoothstep(0.0, 0.8, best) * 1.0 * k); alb = mix(alb, uSnow * 1.04, 0.7 * k); }
-            else alb *= mix(vec3(1.0), vec3(0.68, 0.76, 0.95), k * (1.0 - smoothstep(1.2, 1.7, best)) * smoothstep(-0.2, 0.3, -dot(normalize(to), normalize(uSun.xz))));
           }
         }
       }
