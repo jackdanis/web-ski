@@ -271,6 +271,8 @@ export const terrainMat = new THREE.ShaderMaterial({
     // each run's snow (snow.js) on the 10 m grid: red bumps, green chopped
     uChop: { value: 0 },                                  // m of chopped rim inside the groomed edges (CHOPPED.RIM)
     uSnowT: { value: new THREE.DataTexture(new Uint8Array(4), 1, 1) }, uSnowG: { value: new THREE.Vector4(X0 - CELL / 2, Z0 - CELL / 2, NX * CELL, NZ * CELL) },
+    // lumpy snow the cats leave under lower Coney Express (tools/runs/scan.py STRIPS): x0, z0, x1, z1 of each stretch
+    uLumpy: { value: [new THREE.Vector4(1314.0, -4804.3, 1149.7, -4627.1), new THREE.Vector4(1149.7, -4627.1, 1137.5, -4613.4), new THREE.Vector4(1018.1, -4478.8, 925.1, -4374.0)] },
     // what grows on the hills past the drawn trees (hills.js), on the mountain and on the far grid
     uScrub: { value: new THREE.Vector3(0.37, 0.32, 0.28) },
     uHillN: { value: new THREE.DataTexture(new Uint8Array(4), 1, 1) }, uHillF: { value: new THREE.DataTexture(new Uint8Array(4), 1, 1) },
@@ -304,6 +306,7 @@ export const terrainMat = new THREE.ShaderMaterial({
   fragmentShader: /* glsl */ `
     ${LIGHT_GLSL}
     uniform sampler2D uCord, uCordN, uPow, uPowN;
+    uniform vec4 uLumpy[3];
     uniform vec3 uRock, uForest, uAspen, uScrub;
     uniform sampler2D uHillN, uHillF; uniform vec4 uHillG;
     uniform sampler2D uRedN, uRedF;
@@ -336,6 +339,10 @@ export const terrainMat = new THREE.ShaderMaterial({
 #endif
       float edge = vCov.x + dith * 2.5;                      // m from the groomed edge
       bool groomed = edge < 0.0;
+      // where the cats went round something (tower pads, lumpy strips) the edge jumps: no windrow, shadow line or rough rim there
+      vec2 dpx = dFdx(vP.xz), dpy = dFdy(vP.xz);
+      float dex = dFdx(vCov.x), dey = dFdy(vCov.x), ddet = dpx.x * dpy.y - dpx.y * dpy.x;
+      bool jump = length(vec2(dex * dpy.y - dey * dpx.y, dey * dpx.x - dex * dpy.x)) > 1.9 * abs(ddet);
       vec3 tx = vec3(1.0, 0.0, 0.0), ty = vec3(0.0, 0.0, -1.0);   // world directions of the texture's x and y
       vec2 cuv = uv;
       float lane = 0.0, seam = 0.0, worn = 1.0;
@@ -378,7 +385,7 @@ export const terrainMat = new THREE.ShaderMaterial({
       // the run's own snow: bumps (never groomed) or chopped (skied off since the groomer)
       vec2 sn = texture2D(uSnowT, (vP.xz - uSnowG.xy) / uSnowG.zw).rg;
       float rimOnly = 1.0 - smoothstep(0.0, 0.6, sn.g);
-      if (uChop > 0.0) sn.g = max(sn.g, (1.0 - sn.r) * smoothstep(-uChop, -0.3 * uChop, edge + (vnoise(vP.xz * 0.5) - 0.5) * 1.5));   // rough rim
+      if (uChop > 0.0 && !jump) sn.g = max(sn.g, (1.0 - sn.r) * smoothstep(-uChop, -0.3 * uChop, edge + (vnoise(vP.xz * 0.5) - 0.5) * 1.5));   // rough rim
       if (edge < 0.0 && sn.r + sn.g > 0.02) {
         vec3 pw = mix(uSnow, texture2D(uPow, uv).rgb * uSnow, 0.45 * near);
         // bump runs: ungroomed snow (the moguls themselves are snow.js tiles)
@@ -443,8 +450,23 @@ export const terrainMat = new THREE.ShaderMaterial({
         }
       }
       // windrow just off the groomed edge, then a thin shadow line
-      if (edge > 0.0 && edge < 1.6) { alb = mix(alb, vec3(1.0), 0.35); n = normalize(n + vec3(0.0, 0.25, 0.0)); }
+      if (jump) {}
+      else if (edge > 0.0 && edge < 1.6) { alb = mix(alb, vec3(1.0), 0.35); n = normalize(n + vec3(0.0, 0.25, 0.0)); }
       else if (edge >= 1.6 && edge < 2.4) alb *= 0.82;
+      // lumpy, untouched snow: soft mounds a few metres across, the hollows and small pockmarks between them bluer
+      if (edge > 1.5 && vD < 400.0) {
+        float ld = 99.0;
+        for (int q = 0; q < 3; q++) { vec2 a = vP.xz - uLumpy[q].xy, b = uLumpy[q].zw - uLumpy[q].xy; ld = min(ld, length(a - b * clamp(dot(a, b) / dot(b, b), 0.0, 1.0))); }
+        float lk = 1.0 - smoothstep(7.0, 10.0, ld);
+        if (lk > 0.0) {
+          const float E = 0.15;
+          #define MOUND(p) (vnoise((p) * 0.42) * 1.0 + vnoise((p) * 1.05 + 9.0) * 0.34)
+          float m0 = MOUND(vP.xz), mx = MOUND(vP.xz + vec2(E, 0.0)), mz = MOUND(vP.xz + vec2(0.0, E));
+          n = normalize(n - vec3(mx - m0, 0.0, mz - m0) / E * 0.5 * lk);
+          alb *= mix(vec3(1.0), vec3(0.88, 0.92, 0.99), lk * (1.0 - smoothstep(0.38, 0.6, m0)));
+          alb *= mix(vec3(1.0), vec3(0.8, 0.86, 0.97), lk * smoothstep(0.82, 0.9, vnoise(vP.xz * 1.5 + 31.0)) * (1.0 - smoothstep(60.0, 120.0, vD)));
+        }
+      }
       // roads: plowed concrete, a little snow blown onto the edges
       vec2 ru = (vP.xz - uRoadB.xy) / uRoadB.zw;
       if (ru.x > 0.0 && ru.y > 0.0 && ru.x < 1.0 && ru.y < 1.0) {
