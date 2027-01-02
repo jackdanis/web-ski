@@ -46,7 +46,9 @@ after it. The aspen sprite is drawn by `textures/aspen_sprite.py`; the tree vari
 5. Skid and turning pole-push frames (`assets/sprites/goldie_skid*`): `POSEJS=polepose.js,skidpose.js node goldie/runpole.js <model.glb>
    <skid1..3, slide, pole_reach, pole_plant, pole_crunch, pole_push, each _l and _r> 0,22.5,...,180 0,12,45 <outdir>`, then
    `PAL=<goldie_body.png> python3 goldie/sheet3.py <outdir> <out> 2048 goldie_skid`.
-6. On-foot legs and upper body (`assets/sprites/goldie_legs*`, `goldie_upper*`): `node goldie/runfoot.js <model.glb>
+6. Stances at speed, low carves and the turning tuck (`assets/sprites/goldie_stance*`): the same with `POSEJS=stancepose.js`, poses
+   ready, fast, low15, low30 and tuck20 (the last three _l and _r), sheet name goldie_stance.
+7. On-foot legs and upper body (`assets/sprites/goldie_legs*`, `goldie_upper*`): `node goldie/runfoot.js <model.glb>
    walk0,...,walk11,run0,...,sprint11,idle,<the jump poses listed in walkpose.js> 0,22.5,...,180 12 <outdir>` renders each gait frame split in two (gait
    keyframes in `walkpose.js`; jacket and gloves go to upper, pants and boots to legs), then
    `python3 goldie/despeck.py <outdir>/legs <outdir>/upper` drops stray triangles, then for each layer

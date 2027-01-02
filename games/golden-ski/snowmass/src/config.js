@@ -107,7 +107,7 @@ export const FINISH = {
   SLOPE: [0.06, 0.2],           // only on a slope: none on snow flatter than the first, all of it from the second
   T: 0.12,                      // s for the tails to let go and to bite again
 };
-// The new brake (Tab: physics.brake, off while Jack tests it). Pulling back throws her skis sideways. Snow piles up
+// The brake (Tab: physics.brake). Pulling back throws her skis sideways. Snow piles up
 // against the edges, gives way and piles up again: each bite is a length of slide, not a time. The faster she goes the
 // slower the skis come round and the less they hold, so a stop from speed takes planning.
 export const EDGE = {
@@ -174,7 +174,7 @@ export const FOOT = {
   LAND_RUN_T: 0.12,             // ...this long landing into a run, ...
   LAND_HARD_T: 0.35,            // ...and this long (a deep crouch) after a fall
 };
-export const physics = { crashes: false, shapes: false, world: false, feel: true, brake: false };
+export const physics = { crashes: false, shapes: false, world: false, feel: true, brake: true };
 // ---------- Collision shapes and bails ----------
 // Goldie is a capsule (hits walls and boxes) on a thin ski plate (meets the snow). A square hit, a sideways landing
 // or a huge drop bails her: both shapes become one flat box that tumbles until it settles. Off by default (Tab: Crashes).

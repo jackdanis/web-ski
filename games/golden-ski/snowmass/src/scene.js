@@ -132,6 +132,10 @@ export const GOLDIE_TRICK = await (await fetch(new URL('../assets/sprites/goldie
 export const [goldieSkidT, goldieSkidN] = await Promise.all([loadTex('sprites/goldie_skid'), loadTex('sprites/goldie_skid_n')]);
 goldieSkidT.flipY = goldieSkidN.flipY = false;
 export const GOLDIE_SKID = await (await fetch(new URL('../assets/sprites/goldie_skid.json', import.meta.url))).json();
+// stances at speed and the tuck leaning into a turn
+export const [goldieStanceT, goldieStanceN] = await Promise.all([loadTex('sprites/goldie_stance'), loadTex('sprites/goldie_stance_n')]);
+goldieStanceT.flipY = goldieStanceN.flipY = false;
+export const GOLDIE_STANCE = await (await fetch(new URL('../assets/sprites/goldie_stance.json', import.meta.url))).json();
 // on foot: legs and upper body
 export const [goldieLegsT, goldieLegsN, goldieUpperT, goldieUpperN] = await Promise.all(
   ['goldie_legs', 'goldie_legs_n', 'goldie_upper', 'goldie_upper_n'].map((n) => loadTex('sprites/' + n)));

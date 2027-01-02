@@ -11,9 +11,8 @@ import './atmosphere.js'; // load order: runs after atmosphere.js
 // Lit per pixel from the normal map by sun, sky and snow bounce, snapped to four bands.
 // Double-poling uses its own sheet (goldie_pole.json, same layout): pole_reach, pole_plant, pole_crunch, pole_push.
 export const POLE_FRAMES = ['pole_reach', 'pole_plant', 'pole_crunch', 'pole_push'];
-// The in-between frames (goldie_move.json, same layout): absorb (knees folded over a mogul or loading an ollie),
+// The in-between frames (goldie_move.json, same layout) are absorb (knees folded over a mogul or loading an ollie),
 // pop (legs driving off the lip) and unweight (tall and light between edges).
-export const MOVE_FRAMES = ['absorb', 'pop', 'unweight'];
 // Ollie charge and rail grind (goldie_trick.json, same layout): charge_1..3 sink from standing to a deep crouch over the
 // load, grind is the slide stance with arms out wide.
 export const TRICK_FRAMES = ['charge_1', 'charge_2', 'charge_3', 'grind'];
@@ -29,7 +28,9 @@ export const CARVE_EDGES = [15, 30, 45];
 // edges her skis and legs are (degrees). slide is the end of a hard turn: leaning in with the tails sliding out.
 export const SKIDS = [{ pose: 'skid1', swing: 25, edge: 12 }, { pose: 'skid2', swing: 50, edge: 22 }, { pose: 'skid3', swing: 75, edge: 32 }];
 export const SLIDE = { pose: 'slide', edge: 38 };
-export const POLE_LEAN = 20;       // the pole push in a turn (pole_reach_l .. pole_push_r) is drawn at this lean
+export const TURN_LEAN = 20;       // the pole push and the tuck in a turn (pole_reach_l .. tuck20_r) are drawn at this lean
+// Going straight she gets lower with speed (goldie_stance.json): the pose from each speed (m/s: 12 and 35 mph) up.
+export const STANCES = [{ pose: 'stand', from: 0 }, { pose: 'ready', from: 5.4 }, { pose: 'fast', from: 15.6 }];
 export const SHEET_PX = GOLDIE.pxPerM, [SHEET_W, SHEET_H] = GOLDIE.size;
 export const SHEET_YAWS = [0, 22.5, 45, 67.5, 90, 112.5, 135, 157.5, 180];
 export const SKIER_LIT = { sunColor: { value: SUN_COLOR }, skyColor: { value: SKY_COLOR }, bounce: { value: BOUNCE }, uLit: { value: 1 } };

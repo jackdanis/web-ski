@@ -3,14 +3,14 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.m
 import { state } from './state.js';
 import { BAIL, BODY, FOOT, G, SKI, STEP, clamp, ease, physics, wrapAngle } from './config.js';
 import { H, KICKERS, META, PCELL, POWDER, SOLIDS, aspen, cellAt, conifer, groundY, isRock, normalFrom, patchEdge, sample, sampleBase, samplePatch, surfaceAt } from './world.js';
-import { GOLDIE, GOLDIE_AIR, GOLDIE_MOVE, GOLDIE_POLE, GOLDIE_TRICK, GOLDIE_LEGS, GOLDIE_SKID, GOLDIE_UPPER, goldieSkidN, goldieSkidT, goldieLegsN, goldieLegsT, goldieUpperN, goldieUpperT, goldieTrickN, goldieTrickT, SUN_DIR, camera, goldieAirN, goldieAirT, goldieMoveN, goldieMoveT, goldieN, goldiePoleN, goldiePoleT, goldieT, renderer, runWork, scene, sky, updateTerrain, work } from './scene.js';
+import { GOLDIE, GOLDIE_AIR, GOLDIE_MOVE, GOLDIE_POLE, GOLDIE_TRICK, GOLDIE_LEGS, GOLDIE_SKID, GOLDIE_STANCE, GOLDIE_UPPER, goldieStanceN, goldieStanceT, goldieSkidN, goldieSkidT, goldieLegsN, goldieLegsT, goldieUpperN, goldieUpperT, goldieTrickN, goldieTrickT, SUN_DIR, camera, goldieAirN, goldieAirT, goldieMoveN, goldieMoveT, goldieN, goldiePoleN, goldiePoleT, goldieT, renderer, runWork, scene, sky, updateTerrain, work } from './scene.js';
 import { addBuilding, ringed, updateRings } from './buildings.js';
 import { clumpGeo, fillGeo, pages, treeGeo, updateTrees } from './trees.js';
 import { carriers, liftPaths, updateKickers } from './lifts.js';
 import { PATCH_STEP, RUNS, STARTS, meshY, runStream, setPatch, signSpots, updatePatch } from './slopes.js';
 import { LOAD, RIDES, carrierAt, ride, ringMat } from './ride.js';
 import { applyTime, resize, setPixelLook, sunAt, updateWorld } from './atmosphere.js';
-import { AIR_ELEVS, CARVE_EDGES, FLIP_SKIS, FRAMES, MOVE_FRAMES, POLE_FRAMES, POLE_LEAN, SKIDS, SLIDE, TRICK_FRAMES, SHEET_PX, SHEET_YAWS, SKIER_LIT, SPRAY_N, shadow, skiUp, skierMat, skierMesh, skis, spray, sprayPoints, upperMat, upperMesh } from './goldie.js';
+import { AIR_ELEVS, CARVE_EDGES, FLIP_SKIS, FRAMES, POLE_FRAMES, TURN_LEAN, SKIDS, SLIDE, STANCES, TRICK_FRAMES, SHEET_PX, SHEET_YAWS, SKIER_LIT, SPRAY_N, shadow, skiUp, skierMat, skierMesh, skis, spray, sprayPoints, upperMat, upperMesh } from './goldie.js';
 import { UP, placeSkier, sk, skiDir } from './skier.js';
 import { JUMP_V } from './foot.js';
 import { bail, leanAxis } from './collide.js';
@@ -129,7 +129,7 @@ function rideCamera(p) {
 }
 // Transition frames: pop for the first moments off a lip (s of air), absorb once her knees fold this far (m) over a
 // mogul, unweight while her skis pass flat between turns, for up to this long (s) after an edge.
-const MOVE = { POP: 0.3, ABSORB: 0.12, UNWEIGHT: 0.35, edged: 0 };
+const MOVE = { POP: 0.3, ABSORB: 0.12, UNWEIGHT: 0.35, edged: 0, stance: 0 };
 function pickFrame() {
   const speed = sk.vel.length();
   if (sk.crashed) return FRAMES.wipeout;
@@ -282,6 +282,8 @@ function drawFlip(p) {
   skis.quaternion.setFromRotationMatrix(cardM.makeBasis(skiR, bodyF, bodyU));
   skis.position.copy(flipC).addScaledVector(bodyU, FLIP_SKIS[0]).addScaledVector(bodyF, FLIP_SKIS[1]);
 }
+// her sheets on skis; each pose is in one of them
+const SHEETS = [[GOLDIE, goldieT, goldieN], [GOLDIE_SKID, goldieSkidT, goldieSkidN], [GOLDIE_STANCE, goldieStanceT, goldieStanceN], [GOLDIE_POLE, goldiePoleT, goldiePoleN], [GOLDIE_MOVE, goldieMoveT, goldieMoveN], [GOLDIE_TRICK, goldieTrickT, goldieTrickN]];
 function drawSkier(p, riding, dY) {
   let pose = riding ? FRAMES.sit : pickFrame();
   if (pose === FRAMES.flip) { drawFlip(p); return; }
@@ -292,6 +294,10 @@ function drawSkier(p, riding, dY) {
   // Moving, she carves: the frame drawn nearest the skis' edge angle, and the card turned by the rest so her legs
   // line up with the skis. Turning on the spot keeps the stand-still lean frames.
   let L = clamp(e * 0.25, -0.17, 0.17);
+  // her stance for this speed, holding on to the one she has for 1 m/s (2 mph) so it never flickers
+  const v = sk.vel.length();
+  while (v < STANCES[MOVE.stance].from - 1) MOVE.stance--;
+  while (v > STANCES[MOVE.stance + 1]?.from) MOVE.stance++;
   // Skis thrown sideways, by braking or at the end of a turn: the skid drawn nearest their angle, up on the edges it is
   // drawn with (a skid holds by its edges, not by leaning into a turn).
   const off = (sk.swing + sk.tail) * DEG, braking = Math.abs(sk.swing) > Math.abs(sk.tail);
@@ -301,17 +307,17 @@ function drawSkier(p, riding, dY) {
     const drawn = Math.sign(off) * s.edge / DEG;
     L = clamp(braking ? e * 0.25 : e - drawn, -0.17, 0.17);
     e = drawn + L;
-  } else if (moving && pose.startsWith('pole_') && Math.abs(e) * DEG > POLE_LEAN / 2) {
-    pose += e > 0 ? '_r' : '_l';
-    L = clamp(e - Math.sign(e) * POLE_LEAN / DEG, -0.17, 0.17);
+  } else if (moving && (pose === FRAMES.tuck || pose.startsWith('pole_')) && Math.abs(e) * DEG > TURN_LEAN / 2) {
+    pose = (pose === FRAMES.tuck ? 'tuck20' : pose) + (e > 0 ? '_r' : '_l');
+    L = clamp(e - Math.sign(e) * TURN_LEAN / DEG, -0.17, 0.17);
   } else if (moving && (pose === FRAMES.stand || pose === FRAMES.carveL || pose === FRAMES.carveR)) {
     const deg = Math.abs(e) * DEG;
     if (deg >= CARVE_EDGES[0]) MOVE.edged = MOVE.UNWEIGHT;
     if (sk.crouch > MOVE.ABSORB) pose = FRAMES.absorb;        // knees folding over a bump
-    else if (deg < CARVE_EDGES[0] / 2) pose = MOVE.edged > 0 ? FRAMES.unweight : FRAMES.stand;   // tall between edges
+    else if (deg < CARVE_EDGES[0] / 2) pose = MOVE.edged > 0 && MOVE.stance < 2 ? FRAMES.unweight : STANCES[MOVE.stance].pose;   // tall between edges
     else {
       const lvl = CARVE_EDGES.reduce((a, b) => (Math.abs(b - deg) < Math.abs(a - deg) ? b : a));
-      pose = `carve${lvl}_${e > 0 ? 'r' : 'l'}`;
+      pose = `${MOVE.stance === 2 && lvl < 45 ? 'low' : 'carve'}${lvl}_${e > 0 ? 'r' : 'l'}`;   // low at speed (hard carves already are)
       L = clamp(e - Math.sign(e) * lvl / DEG, -0.17, 0.17);
     }
   }
@@ -335,12 +341,10 @@ function drawSkier(p, riding, dY) {
   let tilt = elev < 6 ? 0 : elev < 28.5 ? 12 : 45, yaw = SHEET_YAWS[yi];
   if (mirror) pose = pose.replace(/_([lr])$/, (_, s) => (s === 'l' ? '_r' : '_l'));
   if (crashed) { tilt = 12; yaw = 0; }
-  const skidding = pose in GOLDIE_SKID.frames, poling = !skidding && pose.startsWith('pole_'), between = MOVE_FRAMES.includes(pose), trick = TRICK_FRAMES.includes(pose);
-  const sheet = skidding ? GOLDIE_SKID : poling ? GOLDIE_POLE : between ? GOLDIE_MOVE : trick ? GOLDIE_TRICK : GOLDIE, [SW, SH] = sheet.size;
+  const [sheet, T, N] = SHEETS.find(([j]) => pose in j.frames), [SW, SH] = sheet.size;
   const [fx, fy, fw, fh, ax, ay] = sheet.frames[pose][tilt][yaw];
   const U = skierMat.uniforms;
-  U.map.value = skidding ? goldieSkidT : poling ? goldiePoleT : between ? goldieMoveT : trick ? goldieTrickT : goldieT;
-  U.normalMap.value = skidding ? goldieSkidN : poling ? goldiePoleN : between ? goldieMoveN : trick ? goldieTrickN : goldieN;
+  U.map.value = T; U.normalMap.value = N;
   U.rect.value.set(fx / SW, fy / SH, fw / SW, fh / SH);
   U.mirror.value = mirror ? 1 : 0;
   const w = fw / SHEET_PX;
