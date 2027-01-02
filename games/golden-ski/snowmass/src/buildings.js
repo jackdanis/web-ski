@@ -1079,27 +1079,37 @@ function quadPart(q, uv, col, tile = -1) {
   if (tile >= 0) p.attributes.aT.array.set(i6.flatMap((i) => [uv[i][0], uv[i][1], tile + 1]));
   return p;
 }
-// closed shell: the same outline at both ends, leaning in toward the ridge
-function pod(hw, L, y0, paint) {
-  const out = [], r = POD.length - 1, top = POD[r][1];
-  const look = (k) => k === 1 ? [paint.skirt, TILES.podSkirt] : k === 2 || k === 3 ? [[1, 1, 1], TILES.podGlass] : [paint.metal, -1];
-  const lean = (k) => Math.max(0, POD[k][1] - 1.6) / (top - 1.6);
-  const x = (k) => hw - POD[k][0], y = (k) => y0 + POD[k][1], zb = (k) => POD_BACK - 1.5 * lean(k), zf = (k) => -L + 2.4 * lean(k);
+// Station shell: one outline at both ends, leaning in toward the ridge from height `from` up. O: the outline (see POD);
+// look: [color, tile, m a tile, v0, v1] for each strip; recess: the line end above strip `from` set back under the roof.
+function shell(O, look, { hw, L, y0, back, leanB = 1.5, leanF = 2.4, from = 1, recess = 0, belly, cap }) {
+  const out = [], r = O.length - 1, lean = (k) => Math.max(0, O[k][1] - O[from][1]) / (O[r][1] - O[from][1]);
+  const x = (k) => hw - O[k][0], y = (k) => y0 + O[k][1], zb = (k) => back - leanB * lean(k), zf = (k) => -L + leanF * lean(k);
+  const P = (sx, j, z) => [sx * x(j), y(j), z(j)];
   for (let k = 0; k < r; k++) {
-    const m = look(k), glass = m[1] === TILES.podGlass, pane = glass ? 2.4 : 4;
-    const v0 = glass ? (k - 2) / 2 : 0, v1 = glass ? (k - 1) / 2 - 0.002 : 0.999;
-    const P = (sx, j, z) => [sx * x(j), y(j), z(j)];
-    const face = (a, b, c, d, u) => out.push(quadPart([a, b, c, d], [[u(a), v0], [u(b), v0], [u(c), v1], [u(d), v1]], ...m));
+    const [col, tile = -1, pane = 4, v0 = 0, v1 = 0.999] = look[k];
+    const face = (a, b, c, d, u) => out.push(quadPart([a, b, c, d], [[u(a), v0], [u(b), v0], [u(c), v1], [u(d), v1]], col, tile));
     const along = (p) => (p[2] + L) / pane, across = (p) => p[0] / pane + 0.5;
     face(P(1, k, zb), P(1, k, zf), P(1, k + 1, zf), P(1, k + 1, zb), along);
     face(P(-1, k, zf), P(-1, k, zb), P(-1, k + 1, zb), P(-1, k + 1, zf), along);
+    if (recess && k >= from) {
+      // the roof's underside over the recess; the end walls are the caller's
+      const zi = (j) => zf(j) + recess;
+      for (const sx of [1, -1]) {
+        const q = [P(sx, k, zf), P(sx, k, zi), P(sx, k + 1, zi), P(sx, k + 1, zf)];
+        out.push(quadPart(sx > 0 ? q : q.reverse(), null, belly));
+      }
+      continue;
+    }
     face(P(-1, k, zb), P(1, k, zb), P(1, k + 1, zb), P(-1, k + 1, zb), across);
     face(P(1, k, zf), P(-1, k, zf), P(-1, k + 1, zf), P(1, k + 1, zf), across);
   }
-  out.push(quadPart([[-x(r), y(r), zb(r)], [x(r), y(r), zb(r)], [x(r), y(r), zf(r)], [-x(r), y(r), zf(r)]], null, paint.metal));
-  out.push(quadPart([[-x(0), y0, zf(0)], [x(0), y0, zf(0)], [x(0), y0, zb(0)], [-x(0), y0, zb(0)]], null, TCOL.SOFFIT));
+  out.push(quadPart([[-x(r), y(r), zb(r)], [x(r), y(r), zb(r)], [x(r), y(r), zf(r)], [-x(r), y(r), zf(r)]], null, cap));
+  out.push(quadPart([[-x(0), y0, zf(0)], [x(0), y0, zf(0)], [x(0), y0, zb(0)], [-x(0), y0, zb(0)]], null, belly));
   return out;
 }
+const ONE = [1, 1, 1], PANES = [[ONE, 17, 2.4, 0, 0.498], [ONE, 17, 2.4, 0.5, 0.998]];   // 17: TILES.podGlass, two strips to a pane
+const pod = (hw, L, y0, paint) => shell(POD, [[paint.metal], [paint.skirt, TILES.podSkirt], ...PANES, [paint.metal]],
+  { hw, L, y0, back: POD_BACK, from: 2, belly: TCOL.SOFFIT, cap: paint.metal });
 // the track the grips run on, hung under the belly: two straights and the half ring round the back, with two spokes
 function podTrack(arm, L, y0) {
   const out = [], h = POD_BELLY + 0.12, n = 9, w = 0.17;
@@ -1180,54 +1190,55 @@ export function chairTerminal(H, arm, foot, side, L, feet, name) {
   return P;
 }
 
-// Gondola terminal: a glass hall with steel bands and a snowy barrel roof, open at the line end.
-// Same frame as the chairlift; floor top at y = 0.5.
+// Gondola terminal, from Jack's Elk Camp photos: a long barrel-roofed shell on round columns, open below, with the glass at
+// the line end set back behind a railed balcony. Same frame as the chairlift; floor top at y = 0.5.
 export const gondolaDeck = (arm) => [-(arm + 4.0), arm + 4.0, -20.0, 5.0];
-export const GW = (arm) => arm + 3.6;                       // side walls
+export const GW = (arm) => arm + 3.6;                       // half width kept clear of the buildings beside it
 export const W = [1, 1, 1];
-function barrel(w, l, z0, y0, rise, seg = 8) {
-  // barrel vault across x, length l from z0 toward -z: shell plus dark underside
-  const under = [], arc = [];
-  for (let k = 0; k <= seg; k++) { const a = Math.PI * (1 - k / seg); arc.push([Math.cos(a) * w / 2, y0 + Math.sin(a) * rise]); }
-  const quad = (out, A, B, C, D) => out.push(...A, ...B, ...C, ...A, ...C, ...D);
-  const parts = [[], []];
-  for (let k = 0; k < seg; k++) {
-    const [xa, ya] = arc[k], [xb, yb] = arc[k + 1], top = k > 1 && k < seg - 2 ? 0 : 1;
-    quad(parts[top], [xa, ya, z0], [xb, yb, z0], [xb, yb, z0 - l], [xa, ya, z0 - l]);
-    quad(under, [xa, ya - 0.05, z0], [xa, ya - 0.05, z0 - l], [xb, yb - 0.05, z0 - l], [xb, yb - 0.05, z0]);
-  }
-  const ends = [[], []];                             // arched ends: 0 line end, 1 back
-  for (let k = 0; k < seg; k++) {
-    const [xa, ya] = arc[k], [xb, yb] = arc[k + 1];
-    ends[0].push(0, y0, z0 - l + 0.3, xb, yb, z0 - l + 0.3, xa, ya, z0 - l + 0.3);
-    ends[1].push(0, y0, z0 - 0.3, xa, ya, z0 - 0.3, xb, yb, z0 - 0.3);
-  }
-  const geo = (a) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(a, 3)); return g; };
-  return { snow: geo(parts[0]), metal: geo(parts[1]), under: geo(under), front: geo(ends[0]), back: geo(ends[1]) };
-}
-export function gondolaTerminal(H, arm, foot) {
+export const GPOD_L = { 'Sky Cab': 12 }, GPOD_LEN = 17;    // m the shell reaches up the line; the Sky Cab is the short village gondola
+export const gondolaColumns = (L) => L > 14 ? [-0.6, -L / 2, -L + 2.4] : [-0.6, -L + 2.4];   // z of each column
+const GREY = [0.44, 0.47, 0.51];
+// belly flare, pale lip, dark ribbed skirt, then the barrel roof
+const GPOD = [[0.9, 0], [0, 0.3], [0, 0.75], [0.15, 2.3], [0.9, 3.5], [2.3, 4.4], [4.1, 4.85]];
+export function gondolaTerminal(H, arm, foot, L) {
   const P = [], add = (g, c, tile = -1) => P.push(part(g, c, null, tile));
-  const [xl, xr, d0, d1] = gondolaDeck(arm), wx = GW(arm), zf = -19.0, zb = 4.5, eave = 6.0;
+  const [xl, xr, d0, d1] = gondolaDeck(arm), zm = (d0 + d1) / 2, hw = arm + 2.6, belly = H + POD_BELLY, rec = 1.8;
   // floor and footing
-  add(new THREE.BoxGeometry(xr - xl, 0.5, d1 - d0).translate(0, 0.25, (d0 + d1) / 2), W, TILES.concrete);
-  add(new THREE.BoxGeometry(xr - xl - 0.2, foot, d1 - d0 - 0.2).translate(0, -foot / 2, (d0 + d1) / 2), W, TILES.concrete);
-  // wheel post
-  add(new THREE.CylinderGeometry(0.5, 0.7, H - 0.9, 8).translate(0, 0.5 + (H - 0.9) / 2, 0), TCOL.STEEL);
-  add(new THREE.CylinderGeometry(arm, arm, 0.3, 16).translate(0, H + 0.1, 0), TCOL.DARK);
-  // side walls: dark band, glass, dark band; back wall dark
-  for (const sx of [-1, 1]) {
-    const x = sx * wx, len = zb - zf, zc = (zb + zf) / 2;
-    add(new THREE.BoxGeometry(0.3, 1.0, len).translate(x, 1.0, zc), W, TILES.darkPanel);
-    add(new THREE.BoxGeometry(0.24, 3.8, len).translate(x, 3.4, zc), W, TILES.curtain);
-    add(new THREE.BoxGeometry(0.3, 0.7, len).translate(x, 5.65, zc), W, TILES.darkPanel);
+  add(box(xr - xl, 0.5, d1 - d0, 'y').translate(0, 0.25, zm), W, TILES.concrete);
+  add(box(xr - xl - 0.2, foot, d1 - d0 - 0.2, 'Yy').translate(0, -foot / 2, zm), W, TILES.concrete);
+  const roof = [[1.05, 1.05, 1.1], TILES.metalRoof, 4, 0.02, 0.45];
+  P.push(...shell(GPOD, [[GREY], [GREY], [[0.75, 0.75, 0.8], TILES.metalRoof], roof, roof, roof],
+    { hw, L, y0: belly, back: 1.2, leanB: 0, leanF: 0, from: 2, recess: rec, belly: [0.36, 0.38, 0.42], cap: [0.29, 0.3, 0.33] }), ...podTrack(arm, L, belly));
+  // glass end walls under the arch, and a pale rim round the line end
+  const x = (k) => hw - GPOD[k][0], y = (k) => belly + GPOD[k][1], r = GPOD.length - 1, zi = -L + rec;
+  for (let k = 2; k < r; k++) {
+    const U = (v) => v / 2.4 + 0.5, v = (k - 2) / (r - 2), dv = 0.999 / (r - 2), pane = [W, TILES.podGlass];
+    P.push(quadPart([[-x(k), y(k), 1.2], [x(k), y(k), 1.2], [x(k + 1), y(k + 1), 1.2], [-x(k + 1), y(k + 1), 1.2]], [[U(-x(k)), v], [U(x(k)), v], [U(x(k + 1)), v + dv], [U(-x(k + 1)), v + dv]], ...pane));
+    P.push(quadPart([[x(k), y(k), zi], [-x(k), y(k), zi], [-x(k + 1), y(k + 1), zi], [x(k + 1), y(k + 1), zi]], [[U(x(k)), v], [U(-x(k)), v], [U(-x(k + 1)), v + dv], [U(x(k + 1)), v + dv]], ...pane));
+    for (const s of [1, -1]) {
+      const q = [[s * x(k), y(k), -L], [s * (x(k) - 0.3), y(k), -L], [s * (x(k + 1) - 0.3), y(k + 1) - 0.25, -L], [s * x(k + 1), y(k + 1), -L]];
+      P.push(quadPart(s > 0 ? q : q.reverse(), null, GREY));
+    }
   }
-  add(new THREE.BoxGeometry(2 * wx, eave - 0.5, 0.3).translate(0, 0.5 + (eave - 0.5) / 2, zb), W, TILES.darkPanel);
-  add(new THREE.BoxGeometry(2 * wx + 0.3, 0.6, 0.4).translate(0, eave - 0.3, zf), W, TILES.darkPanel);   // header over the opening
-  // barrel roof: snow crown, metal sides
-  const r = barrel(2 * wx + 1.4, zb - zf + 1.6, zb + 0.8, eave, 2.6);
-  add(r.snow, W, TILES.roofSnow); add(r.metal, W, TILES.metalRoof); add(r.under, TCOL.UNDER);
-  add(r.front, W, TILES.curtain); add(r.back, W, TILES.darkPanel);
-  add(new THREE.BoxGeometry(0.16, 4.4, 0.16).translate(wx + 1.2, 2.7, zf - 0.6), TCOL.DARK);   // lamp post
+  P.push(quadPart([[x(r), y(r) - 0.25, -L], [-x(r), y(r) - 0.25, -L], [-x(r), y(r), -L], [x(r), y(r), -L]], null, GREY));
+  P.push(quadPart([[x(r), y(r), zi], [-x(r), y(r), zi], [-x(r), y(r), -L], [x(r), y(r), -L]], null, [0.36, 0.38, 0.42]));   // flat of the arch, from below
+  // balcony: the recess floor carried out past the end, with a rail
+  const bw = (arm - 0.5) * 2, by = belly + 0.75, bz = -L - 1.8, deep = zi - bz;
+  P.push(quadPart([[-x(2), by, zi], [x(2), by, zi], [x(2), by, -L], [-x(2), by, -L]], null, GREY));
+  add(box(bw, 0.3, 1.8, 'Z').translate(0, by - 0.15, -L - 0.9), GREY);
+  for (const h of [0.55, 1.05]) {
+    add(box(bw, 0.07, 0.07, 'Xx').translate(0, by + h, bz + 0.06), TCOL.STEEL);
+    for (const s of [1, -1]) add(box(0.07, 0.07, 1.8, 'Zz').translate(s * (bw / 2 - 0.04), by + h, -L - 0.9), TCOL.STEEL);
+  }
+  for (let k = 0; k <= 4; k++) add(box(0.07, 1.05, 0.07, 'Yy').translate((bw - 0.08) * (k / 4 - 0.5), by + 0.52, bz + 0.06), TCOL.STEEL);
+  // round columns with tapered heads between the two tracks
+  for (const z of gondolaColumns(L)) {
+    const hh = 0.7, g = box((arm - 0.3) * 2, hh, 1.1, 'Y'), q = g.attributes.position;
+    for (let k = 0; k < q.count; k++) if (q.getY(k) < 0) q.setX(k, q.getX(k) * 0.36);
+    add(g.translate(0, belly - hh / 2, z), GREY);
+    add(new THREE.CylinderGeometry(0.62, 0.62, belly - hh - 0.5, 10, 1, true).translate(0, 0.5 + (belly - hh - 0.5) / 2, z), GREY);
+  }
+  add(box(0.16, 4.4, 0.16, 'Yy').translate(arm + 3.8, 2.7, -19.6), TCOL.DARK);   // lamp post
   return P;
 }
 // Elk Camp Gondola top: the terminal, the restaurant (elkCampRestaurant) and a maintenance building. Footprints in the terminal frame: [x0, x1, z0, z1].
@@ -1306,7 +1317,7 @@ export function gondolaTower(th, arm) {
   }
   return P;
 }
-// Gondola station: hall, deck and apron, solid walls, trees cleared; at the Elk Camp top, the restaurant and maintenance building.
+// Gondola station: shell, deck and apron, solid columns, trees cleared; at the Elk Camp top, the restaurant and maintenance building.
 export function gondolaStation(sd, arm, hh, base, m, elkTop) {
   apronGeos.push(apron(sd, base));
   STATIONS.push(sd);
@@ -1315,11 +1326,8 @@ export function gondolaStation(sd, arm, hh, base, m, elkTop) {
     const [x, z] = toW((u0 + u1) / 2, (v0 + v1) / 2);
     SOLIDS.push({ x, z, y: (y0 + y1) / 2, hx: (u1 - u0) / 2, hy: (y1 - y0) / 2, hz: (v1 - v0) / 2, c: sd.c, s: sd.s, what: 'gondola station' });
   };
-  const wx = GW(arm), y = sd.y;
-  box(-wx - 0.2, -wx + 0.2, -19.0, 4.5, y - 0.5, y + 5.5);
-  box(wx - 0.2, wx + 0.2, -19.0, 4.5, y - 0.5, y + 5.5);
-  box(-wx, wx, 4.3, 4.7, y - 0.5, y + 5.5);
-  { const [x, z] = toW(0, 0); addObstacle({ x, z, y, r: 0.7, height: hh, what: 'gondola post' }); }
+  const y = sd.y;
+  for (const v of gondolaColumns(sd.L)) { const [x, z] = toW(0, v); addObstacle({ x, z, y, r: 0.65, height: hh, what: 'gondola column' }); }
   const cut = (u0, u1, v0, v1, pad) => {
     const cs = [[u0, v0], [u1, v0], [u0, v1], [u1, v1]].map(([u, v]) => toW(u, v));
     const xs = cs.map((q) => q[0]), zs = cs.map((q) => q[1]);
@@ -1333,7 +1341,7 @@ export function gondolaStation(sd, arm, hh, base, m, elkTop) {
   for (let jj = Math.floor((sd.bz0 - Z0) / CELL); jj <= Math.ceil((sd.bz1 - Z0) / CELL); jj++)
     for (let ii = Math.floor((sd.bx0 - X0) / CELL); ii <= Math.ceil((sd.bx1 - X0) / CELL); ii++)
       if (ii >= 0 && jj >= 0 && ii < NX && jj < NZ && deckDist(sd, X0 + ii * CELL, Z0 + jj * CELL) < sd.A + 4) LIFT_CUT[jj * NX + ii] = 1;
-  casters.push({ x: sd.x, z: sd.z, h: 7, w: wx }, { ...(([x, z]) => ({ x, z }))(toW(0, -12)), h: 7, w: wx });
+  for (const v of [-1, -sd.L / 2, -sd.L + 1]) { const [x, z] = toW(0, v); casters.push({ x, z, h: 8.5, w: arm + 2.2 }); }
   if (!elkTop) return;
   // lowest snow under each building, station frame
   const low = ([u0, u1, v0, v1]) => {
