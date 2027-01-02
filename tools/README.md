@@ -18,10 +18,14 @@ Scripts that build the game's data and art. They read their big inputs from the 
 ## Runs
 
 ```sh
-mkdir -p /tmp/runs && sh tools/runs/bake_runs.sh /tmp/runs
+mkdir -p /tmp/runs && sh tools/runs/bake_runs.sh /tmp/runs games/golden-ski/snowmass/data/mountain.js
 cp /tmp/runs/runs.js games/golden-ski/snowmass/data/runs.js
 cp -r /tmp/runs/runs/. games/golden-ski/snowmass/data/runs/
 ```
+
+The ground is the 2024 USGS laser scan (`source-data/lidar-2024/`) with thin packed snow on top: `runs/scan.py`, which also
+writes the 10 m mountain into the given `mountain.js`. `mountain-input.js` stays the old mountain: it fills in where the scan
+has no data. Roads that cross or carry runs come from the scan, so they aren't cut by hand (Wood Rd's bridge still is).
 
 Needs numpy, scipy, opencv and scikit-image. `GOLDEN_SKI_RUNS` points at a different input folder. Delete chunk files
 the bake no longer writes. The fences in `source-data/runs/fences.json` come from `runs/fences.py` (laser-note pins

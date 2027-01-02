@@ -6,7 +6,8 @@ RM = IN
 def _field(s, name):
     i = s.find('"%s": "' % name); j = s.find('"', i + len(name) + 5)
     return zlib.decompress(base64.b64decode(s[i + len(name) + 5:j]))
-def load_map():
+def load_map(d=None):
+    # d: a work dir; its near.npy (the ground scan.py wrote) replaces the old 10 m mountain
     s = open(IN + 'mountain-input.js').read()
     meta = json.loads(re.search(r'"meta": (\{.*?"credit": "[^"]*"\})', s).group(1))
     nm = meta['near']; nx, nz = nm['nx'], nm['nz']
@@ -16,6 +17,7 @@ def load_map():
     diff[:, 0] = 0
     H = (first[:, None] + np.cumsum(diff, axis=1)) / 10.0
     cov = np.frombuffer(_field(s, 'cover'), np.uint8).reshape(nz, nx)
+    if d and os.path.exists(f'{d}/near.npy'): H = np.load(f'{d}/near.npy')
     i = s.find("MAP.runField = \"") + 16; runf = np.frombuffer(zlib.decompress(base64.b64decode(s[i:s.find("\"", i)])), np.int8).reshape(nz, nx)
     return meta, H, cov, runf
 def load_owner():

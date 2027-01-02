@@ -33,7 +33,7 @@ def hash2(i, j):
 
 
 def main(d):
-    meta, H, cov, _ = load_map()
+    meta, H, cov, _ = load_map(d)
     lab = np.load(f'{d}/labels.npy'); run = lab > 0
     near = ndi.distance_transform_edt(~run) * grid.PC <= NEAR          # 2 m cells within NEAR m of a run (or on it)
     C = np.load(RM + 'chm_1m.npy', mmap_mode='r')

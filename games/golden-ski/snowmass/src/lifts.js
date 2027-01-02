@@ -59,9 +59,11 @@ for (const lift of LIFTS) {
       const h = groundY(pts[i][0] + cs * u + sn * v, pts[i][1] - sn * u + cs * v);
       hi = Math.max(hi, h); lo = Math.min(lo, h);
     }
-    const y = hi + 0.1, A = clamp((y - lo) * 3 + 4, 6, 18);
+    let drop = 0;
+    for (let k = 0; k < 16; k++) drop = Math.max(drop, hi - groundY(pts[i][0] + 18 * Math.cos(k * Math.PI / 8), pts[i][1] + 18 * Math.sin(k * Math.PI / 8)));   // a hillier site gets a longer groomed ramp
+    const y = hi + 0.1, A = clamp((y - lo) * 3 + 4, clamp(drop * 3, 6, 16), 18);
     const R = Math.hypot(Math.max(-u0, u1), Math.max(-v0, v1)) + A;
-    const sd = { x: pts[i][0], z: pts[i][1], c: cs, s: sn, yaw, u0, u1, v0, v1, y, lo, A, hut,
+    const sd = { x: pts[i][0], z: pts[i][1], c: cs, s: sn, yaw, u0, u1, v0, v1, y, lo, A, hut, follow: Math.min(0.5, 0.6 / (y - lo)),
       bx0: pts[i][0] - R, bx1: pts[i][0] + R, bz0: pts[i][1] - R, bz1: pts[i][1] + R };
     stn[i] = sd;
     c[i] = y + (isGondola ? 4.45 : 3.15);

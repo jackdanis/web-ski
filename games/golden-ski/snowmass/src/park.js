@@ -67,11 +67,11 @@ const BERM = { pts: [[550, -3385], [556, -3430], [545, -3470], [532, -3492]], h:
 // park rides over it on one bank of packed snow: up from below Cabin's medium kicker, keeping right, over the culvert,
 // then down toward the large kicker. over: the bank point above the culvert; top: half width of the bank's flat top;
 // side: m the bank's sides drop per m
-const BANK = { pts: [[530, -3448], [511, -3478], [520, -3524], [545.5, -3568.2]], over: 2, top: 8, side: 0.5 };
+const BANK = { pts: [[505, -3478], [504, -3510], [505.5, -3542], [505, -3592]], over: 2, top: 8, side: 0.5 };
 // along Lunchline; m of snow over the crown; half: m from c to each portal (the deck is about 10 m wide across
 // Lunchline on the satellite image); beyond the portals the bank is cut back from the road in snow slopes of 'cut' m
 // per m, so each portal shows a stone headwall
-const CULVERT = { c: [520, -3524], ax: [-0.625, -0.781], r: 4, a0: -5, a1: 5, half: 5, cover: 2.5, cut: 0.9 };
+const CULVERT = { c: [505.5, -3542], ax: [-0.625, -0.781], r: 4, a0: -5, a1: 5, half: 5, cover: 2.5, cut: 0.9 };
 
 // nearest point on a polyline: s along it, d away
 function polyline(pts) {

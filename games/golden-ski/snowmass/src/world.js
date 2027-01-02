@@ -153,7 +153,7 @@ export function deckDist(st, x, z) {
   return Math.hypot(Math.max(st.u0 - u, 0, u - st.u1), Math.max(st.v0 - v, 0, v - st.v1));
 }
 export function stationH(st, x, z) {
-  const t = Math.min(1, deckDist(st, x, z) / st.A), e = t * t * (3 - 2 * t);
+  const t = Math.min(1, deckDist(st, x, z) / st.A), e = st.follow + (1 - st.follow) * t * t * (3 - 2 * t);   // the deck keeps part of the natural roll, so it is never dead flat
   return st.y * (1 - e) + sampleBase(x, z, stB).h * e;
 }
 // Solid boxes: centre x, y, z, half sizes hx, hy, hz, yaw as c, s.

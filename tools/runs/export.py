@@ -59,14 +59,11 @@ def enc_tiles(dh, edges, tiles):
 
 
 def main(d):
-    meta, H, cov, _ = load_map()
+    meta, H, cov, _ = load_map(d)
     S = np.load(f'{d}/shaped.npz'); hp, edge, aedge = S['hp'], S['edge'], S['aedge']
     h0 = np.load(f'{d}/h0.npy')
     import woodrd
     hp, bridges, roads = woodrd.apply(d, hp, h0, aedge) if os.path.exists(IN + 'wood_rd.json') else (hp, [], [])
-    if os.path.exists(IN + 'lunchline_road.json'):
-        import lunchrd
-        hp = lunchrd.apply(hp)
     nz, nx = hp.shape
     tz, tx = -(-nz // TILE), -(-nx // TILE)
     pad = lambda a, v: np.pad(a, ((0, tz * TILE - nz), (0, tx * TILE - nx)), constant_values=v)
