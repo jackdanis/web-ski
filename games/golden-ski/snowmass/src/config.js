@@ -8,7 +8,7 @@ export const G = 9.81;
 export const SNOW = {
   groomed: { friction: 0.04, grip: 1.15 },
   powder: { friction: 0.13, grip: 0.75 },
-  chopped: { friction: 0.07, grip: 0.95 },
+  chopped: { friction: 0.10, grip: 0.95 },
 };
 // Chopped snow (Tab: physics.chop): runs groomed only now and then, and the rough rim of every groomed run. Its lumps
 // make her grip come and go: she chatters at speed and settles when she slows.
