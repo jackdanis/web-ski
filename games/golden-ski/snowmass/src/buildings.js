@@ -754,6 +754,79 @@ export function addAnnouncer(b) {
   solidBox(x, z, yaw, W, L, bot, top + rise + 0.6, 'announcer stand');
 }
 
+// Lynn Britt Cabin at the Coney Express mid point (trip video IMG_4560, 2-4 s, seen from the chair to its west).
+// Grey siding over a charcoal ground floor: a two-storey wing at the north end with its ridge along the building, a
+// steep hall whose glazed gable and chimney face the lift, a porch roof on posts along that side with the red PIZZA
+// sign, and the deck in front. Local -x is the lift side, -z the wing's end.
+const LB = { wall: [2.7, 2.6, 2.5], low: [1.35, 1.35, 1.4], trim: [0.16, 0.16, 0.18], stack: [0.62, 0.6, 0.58], deck: [0.9, 0.72, 0.5], red: [0.8, 0.12, 0.1], metal: [0.95, 1.0, 1.05] };
+function lynnSign() {
+  const cv = document.createElement('canvas');
+  cv.width = 128; cv.height = 64;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#b3161b'; g.fillRect(0, 0, 128, 64);
+  g.fillStyle = '#fff'; g.font = 'italic bold 34px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText('PIZZA', 64, 38);
+  g.fillRect(24, 10, 80, 5);
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+export function addLynnBritt(b) {
+  const { x, z, yaw, w: W, l: L, bot } = b, M = placeM(x, bot, z, yaw), P = [], add = (g, c, tile = -1) => P.push(part(g, c, M, tile));
+  const at = (u, v) => new THREE.Vector3(u, 0, v).applyMatrix4(M), gy = (u, v) => { const q = at(u, v); return groundY(q.x, q.z) - bot; };
+  const rotY = new THREE.Matrix4().makeRotationY(Math.PI / 2);
+  const xf = -W / 2 + 2.6, fy = gy(xf - 2, 1) + 0.15;                       // hall front wall; floor at the snow on the lift side
+  // north wing: two storeys, ridge along z
+  const WW = 7.6, WL = 6.5, wx = xf - 1.2 + WW / 2, wz = -L / 2 + WL / 2, WH = 5.0, WR = 2.4;
+  add(BOX(WW, fy + 2.5, WL, wx, 0, wz), LB.low, TILES.boards);
+  add(BOX(WW, WH - 2.5, WL, wx, fy + 2.5, wz), LB.wall, TILES.boards);
+  add(gable(WW, WL, WR).translate(wx, fy + WH, wz), LB.wall, TILES.boards);
+  add(gable(WW + 0.9, WL + 0.8, WR + 0.25).translate(wx, fy + WH - 0.1, wz), LB.trim);
+  add(gable(WW + 0.7, WL + 0.6, WR + 0.25).translate(wx, fy + WH + 0.25, wz), SNOWCAP);
+  for (const v of [-1.4, 1.2]) P.push(win(BOX(0.08, 1.1, 0.8, wx - WW / 2 - 0.05, fy + 3.1, wz + v), M, WIN, TILES.pane));
+  P.push(win(BOX(0.9, 1.4, 0.08, wx, fy + WH - 0.2, wz - WL / 2 - 0.05), M, WIN, TILES.pane));
+  // hall: steep gable, ridge along x, glazed end and chimney to the lift
+  const z0 = -L / 2 + WL, z1 = L / 2 - 0.4, ML = z1 - z0, zc = (z0 + z1) / 2, x1 = W / 2, MW = x1 - xf, xc = (xf + x1) / 2, MH = 2.9, MR = 4.5;
+  add(BOX(MW, fy + MH, ML, xc, 0, zc), LB.low, TILES.boards);
+  add(gable(ML, MW, MR).applyMatrix4(rotY).translate(xc, fy + MH, zc), LB.wall, TILES.boards);
+  add(gable(ML + 1.4, MW + 0.9, MR + 0.45).applyMatrix4(rotY).translate(xc, fy + MH - 0.25, zc), LB.trim);
+  add(gable(ML + 1.2, MW + 0.7, MR + 0.45).applyMatrix4(rotY).translate(xc, fy + MH + 0.1, zc), SNOWCAP);
+  P.push(win(gable(ML - 3.4, 0.08, MR - 1.5).applyMatrix4(rotY).translate(xf - 0.5, fy + MH + 0.15, zc), M, WIN, TILES.curtain));
+  add(BOX(0.9, MH + MR + 0.9, 1.0, xf - 0.55, fy, zc), LB.stack);
+  add(BOX(0.8, 2.6, 0.8, xc + 1.5, fy + MH + 2.6, zc + 1.6), LB.stack);
+  // porch roof along the lift side, on posts; door, windows and the sign under it
+  const PW = 2.8, px = xf - PW / 2, pz0 = z0 + 0.2, pz1 = L / 2, PL = pz1 - pz0, pzc = (pz0 + pz1) / 2, tilt = new THREE.Matrix4().makeRotationZ(0.16);
+  add(BOX(PW + 0.5, 0.16, PL + 0.4).applyMatrix4(tilt).translate(px - 0.1, fy + 2.55, pzc), LB.trim);
+  add(BOX(PW + 0.3, 0.3, PL + 0.2).applyMatrix4(tilt).translate(px - 0.1, fy + 2.72, pzc), SNOWCAP);
+  for (let k = 0; k < 4; k++) add(BOX(0.16, 2.35, 0.16, xf - PW + 0.15, fy, pz0 + 0.3 + (PL - 0.6) * k / 3), LB.trim);
+  add(BOX(0.08, 2.05, 1.0, xf - 0.04, fy, zc - 2.2), LB.trim);
+  for (const v of [-0.4, 1.6]) P.push(win(BOX(0.08, 1.2, 1.5, xf - 0.05, fy + 0.95, zc + v), M, WIN, TILES.pane));
+  // deck with its rail, and the small roofed box at its north corner
+  const DW = 4.6, dx = xf - PW - DW / 2 + 0.2, dz0 = z0 - 1.5, DL = pz1 - dz0, dzc = (dz0 + pz1) / 2;
+  add(BOX(DW, 0.5, DL, dx, fy - 0.5, dzc), LB.deck, TILES.deck);
+  add(BOX(PW, 0.5, PL, px, fy - 0.5, pzc), LB.deck, TILES.deck);
+  add(BOX(0.08, 0.08, DL, dx - DW / 2, fy + 1.0, dzc), LB.deck); add(BOX(0.06, 0.06, DL, dx - DW / 2, fy + 0.55, dzc), LB.deck);
+  for (let k = 0; k <= 5; k++) add(BOX(0.1, 1.05, 0.1, dx - DW / 2, fy, dz0 + DL * k / 5), LB.deck);
+  const bx = xf - 2.6, bz = -L / 2 - 0.2, by = gy(bx, bz);
+  add(BOX(1.6, 1.1, 2.0, bx, by, bz), LB.low, TILES.boards);
+  add(gable(1.9, 2.3, 0.6).translate(bx, by + 1.1, bz), SNOWCAP);
+  bucket(STAND_INS, x, z, ...P);
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 1.05).rotateY(-Math.PI / 2).translate(xf - 0.08, fy + 1.45, z1 - 1.6).applyMatrix4(M), new THREE.MeshBasicMaterial({ map: lynnSign() }));
+  addRinged(sign, 0, 300);
+  const wc = at(wx, wz), hc = at(xc, zc);
+  solidBox(wc.x, wc.z, yaw, WW, WL, bot, fy + WH + WR, 'cabin');
+  solidBox(hc.x, hc.z, yaw, MW, ML, bot, fy + MH + MR, 'cabin');
+}
+// the grey metal shed behind it
+export function addLynnShed(b) {
+  const { x, z, yaw, w: W, l: L, bot } = b, M = placeM(x, bot, z, yaw), dy = groundY(x, z) - bot, H = 3.2;
+  bucket(STAND_INS, x, z,
+    part(BOX(W, dy + H, L), LB.metal, M, TILES.steel),
+    part(gable(W + 0.4, L + 0.4, 1.1).translate(0, dy + H, 0), LB.metal, M, TILES.metalRoof),
+    part(gable(W + 0.2, L + 0.2, 1.1).translate(0, dy + H + 0.22, 0), SNOWCAP, M));
+  solidBox(x, z, yaw, W, L, bot, dy + H + 1.1, 'shed');
+}
+
 // Two Creeks base camp (batch 5 pin 13, refs in references/buildings/two-creeks/): two stand-ins drawn as one long
 // low building. Tan lap siding over a stone wainscot, tall windows in blue-grey frames, a deep porch along the run side
 // on brown timber posts with round rafter tails at the eave, one big low hip roof with a windowed clerestory on the
