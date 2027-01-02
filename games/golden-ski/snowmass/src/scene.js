@@ -253,12 +253,16 @@ export const sky = (() => {
 export const terrainMat = new THREE.ShaderMaterial({
   uniforms: Object.assign({ uCord: { value: cordT }, uCordN: { value: cordN }, uPow: { value: powT }, uPowN: { value: powN },
     uRock: { value: new THREE.Vector3(0.5, 0.48, 0.45) }, uForest: { value: new THREE.Vector3(0.15, 0.26, 0.21) },
-    uAspen: { value: new THREE.Vector3(0.46, 0.44, 0.4) },
+    uAspen: { value: new THREE.Vector3(0.44, 0.39, 0.34) },
     // the 10 m ground is cut away under the 2 m run mesh
     uPMask: { value: new THREE.DataTexture(new Uint8Array(4), 1, 1) }, uPMin: { value: new THREE.Vector2() }, uPSize: { value: new THREE.Vector2(1, 1) },
     uPOn: { value: 0 }, uPFar: { value: 0 },
     // each run's snow (snow.js) on the 10 m grid: red bumps, green chopped
     uSnowT: { value: new THREE.DataTexture(new Uint8Array(4), 1, 1) }, uSnowG: { value: new THREE.Vector4(X0 - CELL / 2, Z0 - CELL / 2, NX * CELL, NZ * CELL) },
+    // what grows on the hills past the drawn trees (hills.js), on the mountain and on the far grid
+    uScrub: { value: new THREE.Vector3(0.37, 0.32, 0.28) },
+    uHillN: { value: new THREE.DataTexture(new Uint8Array(4), 1, 1) }, uHillF: { value: new THREE.DataTexture(new Uint8Array(4), 1, 1) },
+    uHillG: { value: new THREE.Vector4(FAR.x0 - FAR.cell / 2, FAR.z0 - FAR.cell / 2, FAR.nx * FAR.cell, FAR.nz * FAR.cell) },
     // roads painted into the ground (slopes.js): a mask over the box x0, z0, width, depth, so a road lies on whichever
     // ground mesh is showing and can never float above it or sink under it
     uRoad: { value: new THREE.DataTexture(new Uint8Array(4), 1, 1) }, uRoadB: { value: new THREE.Vector4(0, 0, 1, 1) } }, LIGHT),
@@ -286,7 +290,8 @@ export const terrainMat = new THREE.ShaderMaterial({
   fragmentShader: /* glsl */ `
     ${LIGHT_GLSL}
     uniform sampler2D uCord, uCordN, uPow, uPowN;
-    uniform vec3 uRock, uForest, uAspen;
+    uniform vec3 uRock, uForest, uAspen, uScrub;
+    uniform sampler2D uHillN, uHillF; uniform vec4 uHillG;
     uniform sampler2D uPMask; uniform vec2 uPMin, uPSize; uniform float uPOn, uPFar;
     uniform sampler2D uSnowT; uniform vec4 uSnowG;
     uniform sampler2D uRoad; uniform vec4 uRoadB;
@@ -396,8 +401,19 @@ export const terrainMat = new THREE.ShaderMaterial({
       }
       if (vCov.y + dith > 0.5) alb = uRock;
       float far = smoothstep(uTreeFar * 0.6, uTreeFar, vD);
-      alb = mix(alb, uForest, clamp(vCov.z, 0.0, 1.0) * far * 0.85);
-      alb = mix(alb, uAspen, clamp(vCov.w, 0.0, 1.0) * far * 0.5);
+      if (far > 0.0) {
+        vec2 hu = (vP.xz - uSnowG.xy) / uSnowG.zw;
+        bool nearby = hu.x > 0.0 && hu.y > 0.0 && hu.x < 1.0 && hu.y < 1.0;
+        vec2 hill = nearby ? texture2D(uHillN, hu).rg : texture2D(uHillF, (vP.xz - uHillG.xy) / uHillG.zw).rg;
+        float streak = 0.0;
+        if (nearby) { streak = hill.g; hill.g = 0.0; }
+        // broken into patches, snow showing between them
+        float pt = (vnoise(vP.xz / 70.0) - 0.5) * 0.4 + (vnoise(vP.xz / 24.0) - 0.5) * 0.4 + (vnoise(vP.xz / 9.0) - 0.5) * 0.4;
+        alb = mix(alb, uScrub, smoothstep(0.42, 0.58, hill.r + pt * step(0.02, hill.r)) * far * 0.85);
+        alb = mix(alb, uForest, smoothstep(0.3, 0.55, hill.g + pt * step(0.02, hill.g)) * far * 0.85);
+        alb = mix(alb, uForest, clamp(vCov.z, 0.0, 1.0) * far * 0.85);
+        alb = mix(alb, uAspen, smoothstep(0.3, 0.6, vCov.w + pt * step(0.02, vCov.w)) * (1.0 - streak) * far * 0.7);
+      }
       vec3 l = uSunC * band(max(0.0, dot(n, uSun))) * (1.0 - shade(vP)) + uSky * (0.4 + 0.2 * n.y) + lamps(vP, n);
       gl_FragColor = vec4(finish(alb, l, vD, 1.0), 1.0);
     }`,
@@ -541,7 +557,7 @@ export function updateTerrain() {
     // tucked under the 10 m mountain where they overlap
     const out = Math.hypot(Math.max(X0 - x, 0, x - X1), Math.max(Z0 - z, 0, z - Z1));
     pos.push(x, h - 14 * clamp(1 - out / 800, 0, 1) - drop, z);
-    cov.push(60, slope > 0.85 ? 1 : 0, h < 3300 && slope < 0.8 ? 0.75 : h < 3500 ? 0.3 : 0, 0);
+    cov.push(60, slope > 0.85 ? 1 : 0, 0, 0);
     if (skirt) nrm.push(-gx, 1, -gz); else nrm.push(0, 0, 0);
     return pos.length / 3 - 1;
   };

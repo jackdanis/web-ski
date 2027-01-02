@@ -20,6 +20,7 @@ import { skipRide, startRide, step, toSummit, trips, wake } from './play.js';
 import { drawMiniMap, hudMap, setFullMap, updateHudMap } from './hudmap.js';
 import { notes, updateNotes } from './notes.js';
 import { paintTracks, recordTrack, tracks } from './tracks.js';
+import './hills.js';
 import { updateMoguls } from './snow.js';
 import { updatePark } from './park.js';
 import { updateLandforms } from './landforms.js';
