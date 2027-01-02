@@ -406,18 +406,18 @@ export const terrainMat = new THREE.ShaderMaterial({
 #ifdef PATCH
           sure = smoothstep(0.66, 0.96, length(vRun.zw));                              // 0 where two run lines meet (slopes.js)
 #endif
-          for (int q = 0; q < 2; q++) {                                                // two sets of skiers, lanes overlapping
-            float fq = float(q), W = 5.4 + 1.8 * fq, a = ac + fq * 3.3 + (vnoise(vec2(al * 0.03, fq * 9.0)) - 0.5) * 5.0;
+          for (int q = 0; q < 3; q++) {                                                // three sets of skiers, lanes overlapping
+            float fq = float(q), W = 6.0 + 1.3 * fq, a = ac + fq * 3.3 + (vnoise(vec2(al * 0.03, fq * 9.0)) - 0.5) * 5.0;
             float id = floor(a / W), h1 = hash(vec2(id, 21.0 + fq)), h2 = hash(vec2(id, 33.0 + fq));
             float ph = al * 6.2832 / (15.0 + 9.0 * h1) + h2 * 6.2832, sw = sin(ph);
-            float off = (a - (id + 0.5) * W - sw * W * 0.22) * sign(sw), bend = smoothstep(0.1, 0.6, abs(sw));   // m outside the turn
-            float ragged = off + (vnoise(vP.xz * 1.1) - 0.5) * 0.7, here = smoothstep(0.25, 0.45, vnoise(vec2(id * 3.7 + fq, al * 0.03)));
-            pile = max(pile, smoothstep(0.15, 0.5, ragged) * (1.0 - smoothstep(0.8, 1.9, ragged)) * bend * here * smoothstep(0.0, 0.7, W * 0.5 - abs(a - (id + 0.5) * W)));
+            float off = (a - (id + 0.5) * W - sw * W * 0.22) * sign(sw), bend = smoothstep(0.0, 0.4, abs(sw));   // m outside the turn
+            float ragged = off + (vnoise(vP.xz * 1.1) - 0.5) * 0.7, here = smoothstep(0.08, 0.28, vnoise(vec2(id * 3.7 + fq, al * 0.03)));
+            pile = max(pile, smoothstep(0.1, 0.4, ragged) * (1.0 - smoothstep(1.1, 2.1, ragged)) * bend * here * smoothstep(0.1, 1.0, W * 0.5 - abs(a - (id + 0.5) * W) + (vnoise(vP.xz * 1.6) - 0.5) * 0.8));
             swept = max(swept, (1.0 - smoothstep(0.1, 0.35, abs(off))) * here);
             groove = max(groove, (1.0 - smoothstep(0.05, 0.1, abs(abs(off) - 0.2))) * here);
           }
           pile *= sure; swept *= sure; groove *= sure;
-          float side = smoothstep(-9.0, -2.0, edge) * smoothstep(0.35, 0.65, vnoise(vP.xz * 0.35));
+          float side = smoothstep(-12.0, -3.0, edge) * smoothstep(0.3, 0.55, vnoise(vP.xz * 0.35));
           float rib = 0.4 + 0.32 * max(pile, side * (1.0 - swept));
           float rim = max(1.0 - abs(edge + 0.5) / 0.9, 1.0 - abs(edge + 2.5) / 0.8);
           rib = mix(rib, 0.3 + 0.5 * smoothstep(0.0, 0.5, rim) * smoothstep(0.1, 0.35, vnoise(vP.xz * 0.5)), rimOnly);

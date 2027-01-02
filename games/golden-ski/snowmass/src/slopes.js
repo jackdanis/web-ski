@@ -356,17 +356,17 @@ function groomFrame(x, z) {
       if (d < best) { best = d; u = su; v = sv; gx = ex; gz = ez; dx = sg.dx * sg.pk; dz = sg.dz * sg.pk; }
     }
   }
-  // the frame jumps where another line, or the far side of a bend, takes over: shorten the direction within 3 m of that
+  // the frame jumps where another line, or the far side of a bend, takes over: shorten the direction within 1.5 m of that
   // so the turn tracks in chopped snow can fade out there (scene.js)
   if (dx * dx + dz * dz < 1.5) {
     const D = Math.sqrt(best) || 1e-6;
-    let gap = 3;
+    let gap = 1.5;
     for (let i = 0; i < near.length; i += 5) {
       if (Math.abs(near[i + 1] - u) + Math.abs(near[i + 2] - v) < 0.3) continue;
       const E = Math.sqrt(near[i]) || 1e-6, turn = Math.hypot(near[i + 3] / E - gx / D, near[i + 4] / E - gz / D);
       if (turn > 1e-3) gap = Math.min(gap, (E - D) / turn);
     }
-    const k = 0.6 + 0.4 * gap / 3;
+    const k = 0.6 + 0.4 * gap / 1.5;
     dx *= k; dz *= k;
   }
   return [u, v, dx, dz];
