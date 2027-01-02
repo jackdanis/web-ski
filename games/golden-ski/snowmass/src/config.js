@@ -185,7 +185,7 @@ export const FOOT = {
   LAND_RUN_T: 0.12,             // ...this long landing into a run, ...
   LAND_HARD_T: 0.35,            // ...and this long (a deep crouch) after a fall
 };
-export const physics = { crashes: false, shapes: false, world: false, feel: true, brake: true, chop: false };
+export const physics = { crashes: false, shapes: false, world: false, feel: true, brake: true, chop: true };
 // ---------- Collision shapes and bails ----------
 // Goldie is a capsule (hits walls and boxes) on a thin ski plate (meets the snow). A square hit, a sideways landing
 // or a huge drop bails her: both shapes become one flat box that tumbles until it settles. Off by default (Tab: Crashes).

@@ -25,7 +25,7 @@ const DEBUG_ITEMS = [
   { name: 'Freecam', get: () => free.on, set: (on) => setFreecam(on) },
   { name: 'Crashes: Steep-style bails', get: () => physics.crashes, set: (on) => { physics.crashes = on; } },
   { name: 'New braking', get: () => physics.brake, set: (on) => { physics.brake = on; } },
-  { name: 'Chopped snow (test)', get: () => physics.chop, set: (on) => { physics.chop = on; } },
+  { name: 'Chopped snow', get: () => physics.chop, set: (on) => { physics.chop = on; } },
   { name: 'New carving and jumps', get: () => physics.feel, set: (on) => { physics.feel = on; } },
   { name: 'Show collision shapes', get: () => physics.shapes, set: (on) => { physics.shapes = on; } },
   { name: 'Show world collision', get: () => physics.world, set: (on) => { physics.world = on; } },
