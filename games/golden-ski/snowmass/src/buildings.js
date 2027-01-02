@@ -1483,7 +1483,6 @@ export function chairTerminal(H, arm, foot, side, L, feet, name) {
 // Gondola terminal, from Jack's Elk Camp photos: a long barrel-roofed shell on round columns, open below, with the glass at
 // the line end set back behind a railed balcony. Same frame as the chairlift; floor top at y = 0.5.
 export const gondolaDeck = (arm) => [-(arm + 4.0), arm + 4.0, -20.0, 5.0];
-export const GW = (arm) => arm + 3.6;                       // half width kept clear of the buildings beside it
 export const W = [1, 1, 1];
 export const GPOD_L = { 'Sky Cab': 12 }, GPOD_LEN = 17;    // m the shell reaches up the line; the Sky Cab is the short village gondola
 export const gondolaColumns = (L) => L > 14 ? [-0.6, -L / 2, -L + 2.4] : [-0.6, -L + 2.4];   // z of each column
@@ -1536,63 +1535,138 @@ export function gondolaTerminal(H, arm, foot, L) {
   add(box(0.16, 4.4, 0.16, 'Yy').translate(arm + 3.8, 2.7, -19.6), TCOL.DARK);   // lamp post
   return P;
 }
-// Elk Camp Gondola top: the terminal, the restaurant (elkCampRestaurant) and a maintenance building. Footprints in the terminal frame: [x0, x1, z0, z1].
-const ELK_REST = (arm) => [-(GW(arm) + 22.0), -(GW(arm) + 6.0), -15.0, 9.0];
-const ELK_REST_DECK = 5.0;                           // sun deck depth
-const ELK_SHOP = (arm) => [GW(arm) + 6.0, GW(arm) + 17.0, -12.0, 3.0];
-function elkCampTop(arm, lowShop) {
-  const P = [], add = (g, c, tile = -1) => P.push(part(g, c, null, tile));
-  // maintenance building
-  {
-    const [x0, x1, z0, z1] = ELK_SHOP(arm), xc = (x0 + x1) / 2, w = x1 - x0, zc = (z0 + z1) / 2, l = z1 - z0;
-    const fd = 0.5 - lowShop + 0.4;
-    add(new THREE.BoxGeometry(w + 0.3, fd, l + 0.3).translate(xc, 0.5 - fd / 2, zc), W, TILES.concrete);
-    add(new THREE.BoxGeometry(w, 3.6, l).translate(xc, 0.5 + 1.8, zc), W, TILES.siding);
-    add(new THREE.BoxGeometry(w - 4.5, 0.9, 0.12).translate(xc + 1.8, 2.7, z0 - 0.04), W, TILES.window);
-    add(new THREE.BoxGeometry(3.2, 3.0, 0.12).translate(x0 + 2.2, 2.0, z0 - 0.04), W, TILES.darkPanel);
-    add(gable(w + 1.4, l + 1.4, 1.6).translate(xc, 4.1, zc), W, TILES.roofSnow);
-  }
-  return P;
+// Elk Camp Gondola top: the terminal between two flat-roofed buildings, laid out from the satellite outline in the
+// terminal's frame (x across, east positive; z along the line, north negative; floor at y 0.5, the terminal's deck).
+// The ground is the real bench from the laser scan (ELK_CAMP_PAD in world.js): level round the terminal, about 5 m
+// lower behind the buildings to the north and east, so both stand on a concrete lower storey there.
+const ELK = { stone: [1.05, 1.05, 1.05], cedar: [1.12, 1.0, 0.92], tan: [1.5, 1.6, 1.45], conc: [0.95, 0.95, 0.95], black: [0.13, 0.13, 0.15],
+  glass: [0.85, 0.95, 1.1], rail: [0.1, 0.1, 0.11] };
+const ELK_F = 0.5, ELK_DEEP = -7.5;                            // floor; how far the bases run down into the slope
+const ELK_B = { x: 27.05, z: 2.75, yaw: 17.17 * Math.PI / 180, hw: 7, hl: 22, top: 8.6 };   // the restaurant's main hall: centre, turn, half size
+const ELK_WEST = [-24.5, -12.5, -27, 4, 8.3];                  // west building: x0, x1, z0, z1, wall top
+function elkSign() {
+  const cv = document.createElement('canvas');
+  cv.width = 64; cv.height = 128;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#1c1f1a'; g.fillRect(0, 0, 64, 128);
+  g.strokeStyle = '#b9a56a'; g.lineWidth = 2; g.strokeRect(3, 3, 58, 122);
+  g.fillStyle = '#5d7440'; g.fillRect(6, 6, 52, 70);
+  // the elk: body, neck and head, legs, antlers
+  g.fillStyle = '#b5532a';
+  g.fillRect(18, 44, 26, 12); g.fillRect(36, 30, 7, 18); g.fillRect(36, 26, 13, 7);
+  for (const x of [19, 25, 36, 41]) g.fillRect(x, 54, 3, 18);
+  g.strokeStyle = '#1c1f1a'; g.lineWidth = 2; g.beginPath();
+  for (const sx of [-1, 1]) { g.moveTo(40, 27); g.lineTo(40 + sx * 9, 12); g.moveTo(40 + sx * 4, 20); g.lineTo(40 + sx * 11, 19); g.moveTo(40 + sx * 7, 15); g.lineTo(40 + sx * 13, 11); }
+  g.stroke();
+  g.fillStyle = '#e9e2c8'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = 'bold 22px sans-serif';
+  g.fillText('ELK', 32, 92); g.font = 'bold 15px sans-serif'; g.fillText('CAMP', 32, 112);
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
 }
-// Restaurant, hand-built after Jack's photo (references/buildings/elk-camp/elk_photo_crop.png): a grey stone base
-// dug into the slope, a cedar-clad ground floor with big glass, a black upper floor with glass bands, a deep flat roof
-// with a cedar soffit and a snow cap, and a sun deck with a black rail on the -z side. Floor at the terminal floor (0.5).
-const ELK_REST_H = 7.6;                                        // floor to roof top
-const ELK = { stone: [1.05, 1.05, 1.05], cedar: [1.12, 1.0, 0.92], black: [0.13, 0.13, 0.15], glass: [0.85, 0.95, 1.1], rail: [0.1, 0.1, 0.11] };
-function elkCampRestaurant(arm, lowRest) {
-  const [x0, x1, z0, z1] = ELK_REST(arm), dz0 = z0 - ELK_REST_DECK, P = [], add = (g, c, tile = -1) => P.push(part(g, c, null, tile));
-  const xc = (x0 + x1) / 2, zc = (z0 + z1) / 2, w = x1 - x0 - 1.0, l = z1 - z0 - 0.6, f0 = 0.5, f1 = f0 + 3.4, f2 = f1 + 3.3;
-  // stone base from the snow up to the floor, under the building and the deck
-  add(BOX(x1 - x0, f0 - lowRest + 0.6, z1 - dz0, xc, lowRest - 0.6, (z1 + dz0) / 2), ELK.stone, TILES.stone);
-  // ground floor: cedar walls, glass across the deck side and the side facing the terminal
-  add(BOX(w, f1 - f0, l, xc, f0, zc), ELK.cedar, TILES.cedar);
-  add(BOX(w - 2.0, 2.6, 0.12, xc, f0 + 0.3, z0 + 0.3 - 0.06), ELK.glass, TILES.window);
-  add(BOX(0.12, 2.4, l - 6.0, x1 - 0.5 + 0.06, f0 + 0.5, zc - 2.0), ELK.glass, TILES.window);
-  add(BOX(0.12, 2.4, l - 4.0, x0 + 0.5 - 0.06, f0 + 0.5, zc), ELK.glass, TILES.window);
-  // a black band between the floors, then the black upper floor with glass bands, slightly over the ground floor
-  add(BOX(w + 0.4, 0.45, l + 0.4, xc, f1 - 0.2, zc), ELK.black, TILES.darkPanel);
-  add(BOX(w + 0.2, f2 - f1 - 0.25, l + 0.2, xc, f1 + 0.25, zc), ELK.black, TILES.darkPanel);
-  add(BOX(w - 1.2, 2.2, 0.12, xc, f1 + 0.6, z0 + 0.2 - 0.06), ELK.glass, TILES.window);
-  add(BOX(w - 1.2, 2.2, 0.12, xc, f1 + 0.6, z1 - 0.2 + 0.06), ELK.glass, TILES.window);
-  for (const sx of [x0 + 0.4 - 0.06, x1 - 0.4 + 0.06]) add(BOX(0.12, 2.2, l - 3.0, sx, f1 + 0.6, zc), ELK.glass, TILES.window);
-  // deep flat roof: cedar soffit, black fascia, snow on top; over the deck too
-  const rw = x1 - x0 + 3.0, rl = z1 - dz0 + 1.5, rz = (z1 + dz0) / 2 - 0.5;
-  add(BOX(rw, 0.12, rl, xc, f2, rz), ELK.cedar, TILES.cedar);
-  add(BOX(rw, 0.45, rl, xc, f2 + 0.12, rz), ELK.black, TILES.darkPanel);
-  add(BOX(rw - 0.3, 0.35, rl - 0.3, xc, f2 + 0.57, rz), W, TILES.roofSnow);
-  // posts under the roof's deck corners
-  for (const px of [x0 + 0.4, x1 - 0.4]) add(BOX(0.35, f2 - f0, 0.35, px, f0, dz0 + 0.4), ELK.black);
-  // sun deck: boards and a black rail on its three open sides
-  add(BOX(x1 - x0, 0.1, ELK_REST_DECK, xc, f0 - 0.05, z0 - ELK_REST_DECK / 2), W, TILES.deck);
-  add(BOX(x1 - x0, 0.08, 0.08, xc, f0 + 1.05, dz0 + 0.1), ELK.rail);
-  for (const rx of [x0 + 0.1, x1 - 0.1]) add(BOX(0.08, 0.08, ELK_REST_DECK, rx, f0 + 1.05, z0 - ELK_REST_DECK / 2), ELK.rail);
-  for (let k = 0; k <= 8; k++) add(BOX(0.06, 1.05, 0.06, x0 + 0.1 + (x1 - x0 - 0.2) * k / 8, f0, dz0 + 0.1), ELK.rail);
-  for (const rx of [x0 + 0.1, x1 - 0.1]) for (let k = 1; k <= 2; k++) add(BOX(0.06, 1.05, 0.06, rx, f0, dz0 + 0.1 + (ELK_REST_DECK - 0.1) * k / 3), ELK.rail);
-  // the three après posters on the cedar wall that faces the terminal, beside the glass
+// The restaurant, east of the terminal: the service end Jack photographed from the north (tan wood boxes over a
+// board-formed concrete storey, the ELK CAMP sign, the concrete chimney), a low tan wing beside the terminal with
+// the three posters, and the main hall turned 17 degrees (cedar ground floor, black upper floor, deep flat roof
+// over a terrace at its south end), with the stone stair tower on its east side.
+function elkCampRestaurant() {
+  const P = [], add = (g, c, tile = -1) => P.push(part(g, c, null, tile)), F = ELK_F, D = ELK_DEEP;
+  const roof = (w, l, x, y, z) => add(BOX(w, 0.35, l, x, y, z), W, TILES.roofSnow);
+  // sign box at the north end, over the lower storey's black doors, with the retaining wall that holds the terminal's snow
+  add(BOX(5.6, F - D, 6.2, 11, D, -19.3), ELK.conc, TILES.concrete);
+  add(BOX(6, 5, 7, 11, F, -19.5), ELK.tan, TILES.siding);
+  roof(6, 7, 11, F + 5, -19.5);
+  add(BOX(3.2, 3.0, 0.12, 12, F - 3.7, -22.4 - 0.06), ELK.black, TILES.darkPanel);
+  add(BOX(0.5, 4.2, 9, 8.25, F - 4.0, -27.5), ELK.conc, TILES.concrete);
+  // recess with the chimney between the sign box and the hall
+  add(BOX(3.4, F + 4.4 - D, 4, 15.6, D, -17.4), ELK.conc, TILES.concrete);
+  add(BOX(1.9, 4.6, 1.9, 15.6, F + 4.4, -17.6), ELK.conc, TILES.concrete);
+  add(BOX(2.2, 0.3, 2.2, 15.6, F + 9.0, -17.6), W, TILES.roofSnow);
+  // low wing along the terminal: tan wood, small windows, a door to the patio at its south end
+  add(BOX(6, 4, 26, 11, F, -3), ELK.tan, TILES.siding);
+  add(BOX(6.2, 0.5, 26.2, 11, F - 0.5, -3), ELK.black);
+  roof(6, 26, 11, F + 4, -3);
+  for (const z of [-12, -7]) add(BOX(0.12, 0.7, 1.2, 8 - 0.06, F + 2.3, z), ELK.glass, TILES.window);
+  add(BOX(2.4, 2.5, 0.12, 11, F, 10 + 0.06), ELK.glass, TILES.window);
+  // entrance link between the wing and the hall: glass doors facing the patio
+  add(BOX(9, 3.6, 22, 18.5, F, -3.5), ELK.cedar, TILES.cedar);
+  add(BOX(9, 0.45, 22, 18.5, F + 3.6, -3.5), ELK.black, TILES.darkPanel);
+  roof(9, 22, 18.5, F + 4.05, -3.5);
+  add(BOX(5.5, 2.8, 0.12, 17.6, F, 7.5 + 0.06), ELK.glass, TILES.window);
+  // the three après posters on the wing's wall that faces the terminal
   [TILES.posterA, TILES.posterB, TILES.posterC].forEach((t, k) => {
-    const pg = new THREE.PlaneGeometry(1.0, 1.52).rotateY(Math.PI / 2).translate(x1 - 0.5 + 0.03, 2.1, z1 - 1.6 - k * 1.4);
+    const pg = new THREE.PlaneGeometry(1.0, 1.52).rotateY(-Math.PI / 2).translate(8 - 0.03, F + 1.6, 6.5 - k * 1.4);
     P.push(partUV(pg, W, t, 11 / 64, 53 / 64, 0, 1));
   });
+  // service block and stone stair tower (glass at its north-east corner) on the hall's east side
+  add(BOX(5.5, F - D, 5.5, 33.7, D, -7.7), ELK.conc, TILES.concrete);
+  add(BOX(5.7, 4, 5.7, 33.7, F, -7.7), ELK.tan, TILES.siding);
+  roof(5.7, 5.7, 33.7, F + 4, -7.7);
+  add(BOX(5.5, F + 0.8 - D, 5, 39.25, D, -2), ELK.stone, TILES.stone);
+  add(BOX(2.9, 3.4, 5, 37.95, F + 0.8, -2), ELK.stone, TILES.stone);
+  add(BOX(2.6, 3.4, 2.4, 40.7, F + 0.8, -0.7), ELK.stone, TILES.stone);
+  add(BOX(2.5, 3.3, 2.5, 40.7, F + 0.8, -3.2), ELK.glass, TILES.window);
+  add(BOX(5.9, 0.25, 5.4, 39.25, F + 4.2, -2), ELK.black);
+  roof(5.7, 5.2, 39.25, F + 4.45, -2);
+  // main hall, in its own frame (x across, z along; north end at -hl)
+  const B = ELK_B, MB = new THREE.Matrix4().makeRotationY(B.yaw).setPosition(B.x, 0, B.z), Q = [], addB = (g, c, tile = -1) => Q.push(part(g, c, null, tile));
+  const w = B.hw * 2 - 2, zs = -12, z1 = B.hl - 4.5, f1 = F + 3.6, f2 = f1 + 3.6;    // walls inset 1 m under the roof; service end north of zs; terrace south of z1
+  addB(BOX(w, F - D, z1 + B.hl, 0, D, (z1 - B.hl) / 2), ELK.conc, TILES.concrete);
+  // service end: tan over the concrete, lower flat roof
+  addB(BOX(w + 0.4, 5, B.hl + zs + 0.2, 0, F, (zs - B.hl) / 2 - 0.1), ELK.tan, TILES.siding);
+  addB(BOX(w + 0.4, 0.35, B.hl + zs + 0.2, 0, F + 5, (zs - B.hl) / 2 - 0.1), W, TILES.roofSnow);
+  // dining hall: cedar ground floor with glass to the patio, the terrace and the valley side; black upper floor with glass bands
+  const hl = z1 - zs, hz = (z1 + zs) / 2;
+  addB(BOX(w, f1 - F, hl, 0, F, hz), ELK.cedar, TILES.cedar);
+  addB(BOX(w + 0.3, f2 - f1, hl + 0.3, 0, f1, hz), ELK.black, TILES.darkPanel);
+  for (const sx of [-1, 1]) {
+    addB(BOX(0.12, 2.6, hl - 12, sx * (w / 2 + 0.06), F + 0.2, hz + 5), ELK.glass, TILES.curtain);
+    addB(BOX(0.12, 2.2, hl - 3, sx * (w / 2 + 0.21), f1 + 0.7, hz), ELK.glass, TILES.curtain);
+  }
+  addB(BOX(w - 1.5, 2.8, 0.12, 0, F, z1 + 0.06), ELK.glass, TILES.curtain);
+  addB(BOX(w - 1.5, 2.2, 0.12, 0, f1 + 0.7, z1 + 0.21), ELK.glass, TILES.curtain);
+  addB(BOX(w - 2, 2.2, 0.12, 0, f1 + 0.7, zs - 0.21), ELK.glass, TILES.curtain);
+  // deep flat roof: cedar soffit, black fascia, snow
+  const rl = B.hl - zs + 1, rz = (B.hl + zs - 1) / 2;
+  addB(BOX(B.hw * 2, 0.12, rl, 0, f2, rz), ELK.cedar, TILES.cedar);
+  addB(BOX(B.hw * 2, 0.45, rl, 0, f2 + 0.12, rz), ELK.black, TILES.darkPanel);
+  addB(BOX(B.hw * 2 - 0.3, 0.35, rl - 0.3, 0, f2 + 0.57, rz), W, TILES.roofSnow);
+  // terrace under the roof's south end and the patio along the west side: stone walls, boards, black rail on the open edges
+  const tz = (z1 + B.hl) / 2, tl = B.hl - z1, px0 = -B.hw - 9, pz0 = 5;
+  addB(BOX(B.hw * 2, F - 0.1 - D, tl, 0, D, tz), ELK.stone, TILES.stone);
+  addB(BOX(B.hw * 2, 0.1, tl, 0, F - 0.1, tz), W, TILES.deck);
+  addB(BOX(9, F - 0.1 - D, B.hl - pz0, px0 + 4.5, D, (B.hl + pz0) / 2), ELK.stone, TILES.stone);
+  addB(BOX(9, 0.1, B.hl - pz0, px0 + 4.5, F - 0.1, (B.hl + pz0) / 2), W, TILES.deck);
+  for (const sx of [-1, 1]) addB(BOX(0.35, f2 - F, 0.35, sx * (B.hw - 0.5), F, B.hl - 0.5), ELK.black);
+  const rail = (xa, za, xb, zb) => {
+    const lx = Math.abs(xb - xa), lz = Math.abs(zb - za), n = Math.max(1, Math.round((lx + lz) / 2.4));
+    addB(BOX(lx + 0.08, 0.08, lz + 0.08, (xa + xb) / 2, F + 1.05, (za + zb) / 2), ELK.rail);
+    for (let k = 0; k <= n; k++) addB(BOX(0.06, 1.05, 0.06, xa + (xb - xa) * k / n, F, za + (zb - za) * k / n), ELK.rail);
+  };
+  rail(px0 + 0.1, B.hl - 0.1, B.hw - 0.1, B.hl - 0.1); rail(B.hw - 0.1, B.hl - 0.1, B.hw - 0.1, z1); rail(px0 + 0.1, B.hl - 0.1, px0 + 0.1, B.hl - 7);
+  for (const g of Q) P.push(g.applyMatrix4(MB));
+  return P;
+}
+// West building: no close photo, so its shape is the satellite outline and the one far view from the north: two
+// storeys of glass and grey panels under a tan wood band toward the terminal and the north, dark siding elsewhere,
+// a low tan room beside the terminal and a low block on its south-west corner.
+function elkCampWest() {
+  const P = [], add = (g, c, tile = -1) => P.push(part(g, c, null, tile)), F = ELK_F, D = ELK_DEEP;
+  const [x0, x1, z0, z1, top] = ELK_WEST, xc = (x0 + x1) / 2, zc = (z0 + z1) / 2, w = x1 - x0, l = z1 - z0, band = 1.2;
+  add(BOX(w, F - D, l, xc, D, zc), ELK.conc, TILES.concrete);
+  add(BOX(w, top - band - F, l, xc, F, zc), ELK.black, TILES.darkPanel);
+  add(BOX(w + 0.3, band, l + 0.3, xc, top - band, zc), ELK.tan, TILES.siding);
+  add(BOX(w, 0.35, l, xc, top, zc), W, TILES.roofSnow);
+  add(BOX(0.12, top - band - F - 0.3, l - 2, x1 + 0.06, F + 0.3, zc), ELK.glass, TILES.curtain);
+  add(BOX(w - 1.5, top - band - F - 0.3, 0.12, xc, F + 0.3, z0 - 0.06), ELK.glass, TILES.curtain);
+  add(BOX(0.12, 1.6, l - 8, x0 - 0.06, F + 4.6, zc), ELK.glass, TILES.curtain);
+  add(BOX(w - 3, 2.4, 0.12, xc, F + 0.2, z1 + 0.06), ELK.glass, TILES.curtain);
+  // low room toward the terminal, low block on the south-west corner
+  add(BOX(4.3, 3.7, 6.5, x1 + 2.15, F, -1.75), ELK.tan, TILES.siding);
+  add(BOX(4.3, 0.35, 6.5, x1 + 2.15, F + 3.7, -1.75), W, TILES.roofSnow);
+  add(BOX(11.5, F + 4 - D, 15, x0 - 5.75, D, -2.5), ELK.conc, TILES.concrete);
+  add(BOX(11.8, 1.0, 15.3, x0 - 5.75, F + 3.0, -2.5), ELK.tan, TILES.siding);
+  add(BOX(11.5, 0.35, 15, x0 - 5.75, F + 4, -2.5), W, TILES.roofSnow);
+  add(BOX(6, 2.2, 0.12, x0 - 5.75, F + 0.4, 5 + 0.06), ELK.glass, TILES.curtain);
   return P;
 }
 // Gondola tower: galvanized column with a ladder, crossarm with a railed walkway, sheave trains. Base y = 0, line along z.
@@ -1638,23 +1712,28 @@ export function gondolaStation(sd, arm, hh, base, m, elkTop) {
       if (ii >= 0 && jj >= 0 && ii < NX && jj < NZ && deckDist(sd, X0 + ii * CELL, Z0 + jj * CELL) < sd.A + 4) LIFT_CUT[jj * NX + ii] = 1;
   for (const v of [-1, -sd.L / 2, -sd.L + 1]) { const [x, z] = toW(0, v); casters.push({ x, z, h: 8.5, w: arm + 2.2 }); }
   if (!elkTop) return;
-  // lowest snow under each building, station frame
-  const low = ([u0, u1, v0, v1]) => {
-    let lo = 1e9;
-    for (let v = v0; v <= v1 + 0.01; v += 2) for (let u = u0; u <= u1 + 0.01; u += 2) { const [x, z] = toW(u, v); lo = Math.min(lo, groundY(x, z)); }
-    return Math.min(0, lo - base);
-  };
-  const R = ELK_REST(arm), S = ELK_SHOP(arm);
-  const lowR = low([R[0], R[1], R[2] - ELK_REST_DECK, R[3]]), lowS = low(S);
-  liftParts.push(...placed(elkCampTop(arm, lowS), m));
-  liftParts.push(...placed(elkCampRestaurant(arm, lowR), m));
-  box(R[0], R[1], R[2], R[3], base + lowR - 0.5, y + 0.5 + ELK_REST_H);
-  box(R[0], R[1], R[2] - ELK_REST_DECK, R[2], base + lowR - 0.5, y + 1.55);
-  box(S[0], S[1], S[2], S[3], base + lowS - 0.5, y + 5.0);
-  cut(R[0] - 2.5, R[1] + 2.5, R[2] - ELK_REST_DECK - 1.5, R[3] + 1.5, 4);
-  cut(S[0], S[1], S[2], S[3], 4);
-  for (const [u, v, w] of [[(R[0] + R[1]) / 2, R[2] + 4, 9], [(R[0] + R[1]) / 2, R[3] - 6, 9], [(S[0] + S[1]) / 2, (S[2] + S[3]) / 2, 6]]) {
-    const [x, z] = toW(u, v); casters.push({ x, z, h: 6, w });
+  liftParts.push(...placed(elkCampRestaurant(), m), ...placed(elkCampWest(), m));
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 3.4).rotateY(Math.PI).translate(12.4, ELK_F + 2.9, -23.03).applyMatrix4(m), new THREE.MeshBasicMaterial({ map: elkSign() }));
+  addRinged(sign, 0, 400);
+  const F = base + ELK_F, D = base + ELK_DEEP, [wx0, wx1, wz0, wz1, wtop] = ELK_WEST, B = ELK_B;
+  // solid: west building and its two low parts; the restaurant's sign box, chimney, wing, link, service block, tower; the hall (turned)
+  for (const [u0, u1, v0, v1, h] of [[wx0, wx1, wz0, wz1, wtop], [wx1, wx1 + 4.3, -5, 1.5, 4.2], [wx0 - 11.5, wx0, -10, 5, 4.5],
+    [8, 14, -23, 10, 5.5], [8, 8.5, -32, -23, 0.5], [13.9, 17.3, -19.4, -15.4, 9.3], [14, 23, -14.5, 7.5, 4.5], [30.9, 36.5, -10.5, -4.9, 4.5], [36.5, 42, -4.5, 0.5, 5]])
+    box(u0, u1, v0, v1, D, F + h);
+  {
+    const cb = Math.cos(B.yaw), sb = Math.sin(B.yaw), hall = (zc, hx, hz, h) => {
+      const [x, z] = toW(B.x + sb * zc, B.z + cb * zc);
+      SOLIDS.push({ x, z, y: (D + F + h) / 2, hx, hy: (F + h - D) / 2, hz, c: sd.c * cb - sd.s * sb, s: sd.s * cb + sd.c * sb, what: 'gondola station' });
+    };
+    hall(-2.25, B.hw - 1, B.hl - 2.25, B.top);            // the hall's walls
+    hall(B.hl - 2.25, B.hw, 2.25, 0);                     // terrace
+    const [x, z] = toW(B.x - cb * (B.hw + 4.5) + sb * 13.5, B.z + sb * (B.hw + 4.5) + cb * 13.5);
+    SOLIDS.push({ x, z, y: (D + F) / 2, hx: 4.5, hy: (F - D) / 2, hz: 8.5, c: sd.c * cb - sd.s * sb, s: sd.s * cb + sd.c * sb, what: 'gondola station' });   // patio
+  }
+  cut(wx0 - 13, wx1 + 5, wz0 - 1, wz1 + 2, 3);
+  cut(8, 46, -33, 31, 3);
+  for (const [u, v, h, w] of [[(wx0 + wx1) / 2, -18, 8, 7], [(wx0 + wx1) / 2, -5, 8, 7], [11, -19, 6, 4], [11, -3, 4.5, 4], [24, -12, 6, 7], [27, 0, 8.5, 8], [31, 12, 8.5, 8]]) {
+    const [x, z] = toW(u, v); casters.push({ x, z, h, w });
   }
 }
 export const liftParts = [], cablePts = [], casters = [], lampList = [], apronGeos = [];
