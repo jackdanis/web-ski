@@ -2,6 +2,7 @@
 // Physics samples the ground here.
 import { MAP } from '../data/mountain.js';
 import { RUN_DATA } from '../data/runs.js';
+import { RED } from '../data/redrock.js';
 import { state } from './state.js';
 import { EDGE_MARGIN, SNOW, cellKey, clamp, ease } from './config.js';
 
@@ -25,6 +26,8 @@ function decodeHeights(bytes, nx, nz) {
 }
 export const META = MAP.meta;
 export const [nearBytes, farBytes, COVER, runBytes] = await Promise.all([inflate(MAP.near), inflate(MAP.far), inflate(MAP.cover), inflate(MAP.runField)]);
+// red sandstone share per cell, 0-255, on the 10 m grid and the 100 m far grid (tools/runs/redrock.py, redrock.js)
+export const [RED_N, RED_F] = await Promise.all([inflate(RED.near), inflate(RED.far)]);
 // Distance to the nearest groomed run (half meters, 10 m grid), negative on the run.
 export const RUNF = new Int8Array(runBytes.buffer, runBytes.byteOffset, runBytes.length);
 export const runDist = (k) => RUNF[k] / 2;

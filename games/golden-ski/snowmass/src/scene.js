@@ -275,6 +275,8 @@ export const terrainMat = new THREE.ShaderMaterial({
     uScrub: { value: new THREE.Vector3(0.37, 0.32, 0.28) },
     uHillN: { value: new THREE.DataTexture(new Uint8Array(4), 1, 1) }, uHillF: { value: new THREE.DataTexture(new Uint8Array(4), 1, 1) },
     uHillG: { value: new THREE.Vector4(FAR.x0 - FAR.cell / 2, FAR.z0 - FAR.cell / 2, FAR.nx * FAR.cell, FAR.nz * FAR.cell) },
+    // red sandstone share from the satellite (redrock.js): on the mountain over uSnowG, on the far grid over uHillG
+    uRedN: { value: new THREE.DataTexture(new Uint8Array(4), 1, 1) }, uRedF: { value: new THREE.DataTexture(new Uint8Array(4), 1, 1) },
     // roads painted into the ground (slopes.js): a mask over the box x0, z0, width, depth, so a road lies on whichever
     // ground mesh is showing and can never float above it or sink under it
     uRoad: { value: new THREE.DataTexture(new Uint8Array(4), 1, 1) }, uRoadB: { value: new THREE.Vector4(0, 0, 1, 1) } }, LIGHT),
@@ -304,6 +306,7 @@ export const terrainMat = new THREE.ShaderMaterial({
     uniform sampler2D uCord, uCordN, uPow, uPowN;
     uniform vec3 uRock, uForest, uAspen, uScrub;
     uniform sampler2D uHillN, uHillF; uniform vec4 uHillG;
+    uniform sampler2D uRedN, uRedF;
     uniform sampler2D uPMask; uniform vec2 uPMin, uPSize; uniform float uPOn, uPFar;
     uniform sampler2D uSnowT; uniform vec4 uSnowG; uniform float uChop;
     uniform sampler2D uRoad; uniform vec4 uRoadB;
@@ -426,6 +429,19 @@ export const terrainMat = new THREE.ShaderMaterial({
         alb = mix(alb, uForest, smoothstep(0.3, 0.55, hill.g + pt * step(0.02, hill.g)) * far * 0.85);
         alb = mix(alb, uForest, clamp(vCov.z, 0.0, 1.0) * far * 0.85);
         alb = mix(alb, uAspen, smoothstep(0.3, 0.6, vCov.w + pt * step(0.02, vCov.w)) * (1.0 - streak) * far * 0.7);
+      }
+      // red sandstone where the satellite saw it, showing on the steep faces in bands, snow on the ledges between
+      if (!groomed) {
+        vec2 ru = (vP.xz - uSnowG.xy) / uSnowG.zw;
+        bool rin = ru.x > 0.0 && ru.y > 0.0 && ru.x < 1.0 && ru.y < 1.0;
+        float red = rin ? texture2D(uRedN, ru).r : texture2D(uRedF, (vP.xz - uHillG.xy) / uHillG.zw).r;
+        float steep = rin ? 1.0 - smoothstep(0.62, 0.86, fn.y) : 1.0 - smoothstep(0.8, 0.95, fn.y);
+        float rr = smoothstep(0.15, 0.45, red + (vnoise(vP.xz / 40.0) - 0.5) * 0.3) * steep;
+        if (rr > 0.0) {
+          float bnd = fract(vP.y / (rin ? 9.0 : 22.0) + vnoise(vP.xz / 90.0) * 0.8);
+          vec3 rc = bnd < 0.5 ? vec3(0.56, 0.29, 0.21) : bnd < 0.8 ? vec3(0.44, 0.22, 0.17) : bnd < 0.94 ? vec3(0.62, 0.4, 0.3) : alb;
+          alb = mix(alb, rc, clamp(rr * 1.3, 0.0, 1.0));
+        }
       }
       vec3 l = uSunC * band(max(0.0, dot(n, uSun))) * (1.0 - shade(vP)) + uSky * (0.4 + 0.2 * n.y) + lamps(vP, n);
       gl_FragColor = vec4(finish(alb, l, vD, 1.0), 1.0);
