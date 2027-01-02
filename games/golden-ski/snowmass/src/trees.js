@@ -2,7 +2,7 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 import { state } from './state.js';
 import { CLUMP, FILL_NEAR, TREE_FAR, TREE_NEAR, clamp, ease, hash2 } from './config.js';
-import { CELL, EDGE_TREES, H, LIFT_CUT, NX, NZ, PAGE, RUNF, X0, Z0, addObstacle, aspen, conifer, groundY, inBuilding, isRock, patchEdge } from './world.js';
+import { CELL, EDGE_TREES, H, LIFT_CUT, NX, NZ, PAGE, RUNF, X0, Z0, runDist, addObstacle, aspen, conifer, groundY, inBuilding, isRock, patchEdge } from './world.js';
 import { LIGHT, LIGHT_GLSL, SH_SIZE, TREE_KINDS, camera, queueWork, scene, stormImgs, treeImgs, workKey } from './scene.js';
 import { ROCK_VARIANTS, fillRocks } from './buildings.js';
 
@@ -84,9 +84,9 @@ export const atlas = (() => {
   const map = paint(false, false);
   return { map, normal: paint(true, false), stormMap: paint(false, true), stormNormal: paint(true, true), rects };
 })();
-// where the thin bare trees sit across the atlas: single aspen, aspen clump, then the oak brush, forked and young aspen and the snag
+// where the thin bare trees sit across the atlas: single aspen, aspen clump, then the oak brush, forked and young aspen, the snag, grass and weeds
 const ASPEN_U = (() => { const one = atlas.rects[LOOK.aspen], many = atlas.rects.find((r) => r.clump === 'aspen'); return new THREE.Vector4(one.u0, one.u1, many.u0, many.u1); })();
-const THIN_U = new THREE.Vector2(atlas.rects[LOOK.oak].u0, atlas.rects[LOOK.snag].u1);
+const THIN_U = new THREE.Vector2(atlas.rects[LOOK.oak].u0, atlas.rects[LOOK.weeds].u1);
 const CLUMP_IDS = { conifer: [], conifer_snow: [], aspen: [], snowghost: [] };
 atlas.rects.forEach((r, n) => { if (r.clump) CLUMP_IDS[r.clump].push(n); });
 export const KIND = { spruce: 0, fir: 1, aspen: 2, snowghost: 3, pole: 4, sign: 5, gate_red: 6, gate_blue: 7, outcrop: 8, oak: LOOK.oak, snag: LOOK.snag };
@@ -158,6 +158,7 @@ export function makePage(pi, pj) {
         }
       }
       const c = conifer(k), a = aspen(k);
+      grassCell(list, i, j, k, h, a);
       if (c + a < 0.05) continue;
       if (state.RUN_AREA && state.RUN_AREA[k] < EDGE_TREES * 2) continue;   // edge trees stand here instead
       // Up to two trees a cell where the forest is thick. Real Colorado heights (spruce 15-24 m, fir 12-20, aspen 10-15).
@@ -190,6 +191,29 @@ export function makePage(pi, pj) {
   const P = PAGE * CELL, px = X0 + pi * P, pz = Z0 + pj * P;
   if (state.shAt && Math.max(Math.abs(px + P / 2 - state.shAt.x), Math.abs(pz + P / 2 - state.shAt.z)) < SH_SIZE / 2 + P / 2 + 60) state.shDirty = true;
   return pg;
+}
+// Dry grass and weed stalks poking through the snow (2027-01-02): just off the groomed edge and in aspen stands,
+// thinning out up high where the snow is deeper. Scenery only: drawn in the near fill layer, nothing to hit.
+const GRASS_TOP = 3250;        // m: none above
+function grassCell(list, i, j, k, h, a) {
+  if (h > GRASS_TOP) return;
+  const alt = 1 - ease((h - (GRASS_TOP - 450)) / 450);
+  // up to three patches a cell, each a few tufts within a couple of metres, as it grows in the photos
+  for (let g = 0; g < 3; g++) {
+    const r = (u) => hash2(i * 3 + g + u * 131, j * 5 - g + u * 577);
+    // distance past the run edge: the 2 m tiles where loaded, else the 10 m run map (pages can build before tiles land)
+    const x0 = X0 + (i + r(1) - 0.5) * CELL, z0 = Z0 + (j + r(2) - 0.5) * CELL, pe = patchEdge(x0, z0) ?? runDist(k) + (r(7) - 0.5) * 8 - 3;
+    const edge = pe > 0.5 && pe < 12, stand = a > 0.3;
+    if (!(edge || stand) || r(3) > (edge ? 0.9 : 0.6 * a) * alt) continue;
+    const weedy = r(4) < (stand ? 0.4 : 0.15), n = 2 + Math.floor(r(8) * 4);
+    for (let q = 0; q < n; q++) {
+      const s = (u) => hash2(i * 17 + g * 5 + q + u * 911, j * 13 - q + u * 353);
+      const x = x0 + (s(1) - 0.5) * 3, z = z0 + (s(2) - 0.5) * 3;
+      if (inBuilding(x, z, 1) || (patchEdge(x, z) ?? 1) < 0.3) continue;
+      const weeds = weedy && s(3) < 0.6, look = weeds ? LOOK.weeds : s(4) < 0.55 ? LOOK.grass_a : LOOK.grass_b;
+      list.push({ x, z, y: groundY(x, z) - 0.12, height: weeds ? 0.8 + s(5) * 0.5 : 0.45 + s(5) * 0.45, r: 0, kind: look, look, fill: 1, grass: 1 });
+    }
+  }
 }
 // near: every tree, sorted into 4 x 4 squares of 80 m (sub[q]..sub[q + 1]) so only nearby squares are sent.
 // far: one clump per 32 m square of 3+ trees, as tall as its tallest main-kind tree; smaller squares and props stay single.

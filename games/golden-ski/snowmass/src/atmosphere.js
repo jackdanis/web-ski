@@ -66,7 +66,7 @@ function paintShadows(force) {
     g.beginPath(); g.ellipse(0, 0, Math.max(0.6, w * k), r, 0, 0, Math.PI * 2); g.fill();
   };
   forPages(ox - 60, oz - 60, ox + SH_SIZE + 60, oz + SH_SIZE + 60, (pg) => {
-    for (const t of pg.list) one(t.x, t.z, t.height, t.height * atlas.rects[t.kind].aspect * 0.32);
+    for (const t of pg.list) if (!t.grass) one(t.x, t.z, t.height, t.height * atlas.rects[t.look ?? t.kind].aspect * 0.32);
     for (const r of pg.rocks) one(r.x, r.z, r.height, r.s * 0.8);
   });
   for (const c of casters) one(c.x, c.z, c.h, c.w);
@@ -87,7 +87,7 @@ export function sunAt(x, z) {
   let lit = 1;
   forPages(x - 120, z - 120, x + 120, z + 120, (pg) => {
     if (!lit) return;
-    for (const t of pg.list) if (hit(t.x, t.z, t.height, t.height * atlas.rects[t.kind].aspect * 0.32)) { lit = 0; return; }
+    for (const t of pg.list) if (!t.grass && hit(t.x, t.z, t.height, t.height * atlas.rects[t.look ?? t.kind].aspect * 0.32)) { lit = 0; return; }
     for (const r of pg.rocks) if (hit(r.x, r.z, r.height, r.s * 0.8)) { lit = 0; return; }
   });
   if (lit) for (const c of casters) if (hit(c.x, c.z, c.h, c.w)) return 0;
