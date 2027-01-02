@@ -8,10 +8,11 @@ import { LIGHT, LIGHT_GLSL, camera, loadTex, scene, stationN, stationT } from '.
 // aH: height above the model's base, so ground shadows only darken the bottom. aT: atlas tile (u, v in tiles, tile + 1;
 // 0 = plain color); the tile's color and normal map apply up close and fade to the tile's average past ~300 m.
 export const TILES = { hood: 0, deck: 1, siding: 2, window: 3, roofSnow: 4, concrete: 5, cabin: 6, steel: 7, pad: 8, metalRoof: 9,
-  darkPanel: 10, cedar: 11, stone: 12, curtain: 13, posterA: 14, posterB: 15, posterC: 16 };
+  darkPanel: 10, cedar: 11, stone: 12, curtain: 13, posterA: 14, posterB: 15, posterC: 16, podGlass: 17, podSkirt: 18, boards: 19 };
 const TILE_AVG = [[0.14, 0.276, 0.588], [0.448, 0.352, 0.271], [0.469, 0.337, 0.225], [0.288, 0.298, 0.349], [0.943, 0.962, 1.0], [0.594, 0.575, 0.536],
   [0.135, 0.152, 0.181], [0.638, 0.658, 0.686], [0.745, 0.115, 0.096], [0.271, 0.281, 0.301], [0.148, 0.153, 0.167], [0.591, 0.387, 0.219],
-  [0.399, 0.378, 0.352], [0.247, 0.307, 0.38], [0.541, 0.573, 0.616], [0.389, 0.325, 0.326], [0.614, 0.505, 0.493]];
+  [0.399, 0.378, 0.352], [0.247, 0.307, 0.38], [0.541, 0.573, 0.616], [0.389, 0.325, 0.326], [0.614, 0.505, 0.493],
+  [0.146, 0.17, 0.231], [0.882, 0.882, 0.882], [0.141, 0.148, 0.172]];
 while (TILE_AVG.length < 32) TILE_AVG.push([1, 1, 1]);
 export const modelMat = new THREE.ShaderMaterial({
   vertexColors: true,
@@ -20,7 +21,7 @@ export const modelMat = new THREE.ShaderMaterial({
   vertexShader: /* glsl */ `
     attribute float aH;
     attribute vec3 aT;
-    varying vec3 vC; varying vec3 vP; varying float vD; varying float vH; varying vec3 vT;
+    varying vec3 vC; varying vec3 vP; varying vec3 vR; varying float vD; varying float vH; varying vec3 vT;
     void main() {
       vC = color; vH = aH; vT = aT;
       vec4 w = vec4(position, 1.0);
@@ -28,7 +29,7 @@ export const modelMat = new THREE.ShaderMaterial({
         w = instanceMatrix * w;
       #endif
       w = modelMatrix * w;
-      vP = w.xyz;
+      vP = w.xyz; vR = w.xyz - cameraPosition;      // near the camera, so face normals don't speckle far from the origin
       vec4 mv = viewMatrix * w;
       vD = -mv.z;
       gl_Position = projectionMatrix * mv;
@@ -36,9 +37,9 @@ export const modelMat = new THREE.ShaderMaterial({
   fragmentShader: /* glsl */ `
     ${LIGHT_GLSL}
     uniform sampler2D uAtlas, uAtlasN; uniform vec3 uAvg[32]; uniform float uGlow;
-    varying vec3 vC; varying vec3 vP; varying float vD; varying float vH; varying vec3 vT;
+    varying vec3 vC; varying vec3 vP; varying vec3 vR; varying float vD; varying float vH; varying vec3 vT;
     void main() {
-      vec3 n = normalize(cross(dFdx(vP), dFdy(vP)));
+      vec3 n = normalize(cross(dFdx(vR), dFdy(vR)));
       vec3 alb = vC;
       if (vT.z > 0.5) {
         int t = int(vT.z - 0.5);
@@ -47,7 +48,7 @@ export const modelMat = new THREE.ShaderMaterial({
         vec2 auv = (cell + (fract(vT.xy) * 62.0 + 1.0) / 64.0) / vec2(8.0, 4.0);
         vec3 tc = texture2D(uAtlas, auv).rgb, tn = texture2D(uAtlasN, auv).rgb * 2.0 - 1.0;
         // bend the normal along the tile's axes, from screen-space derivatives
-        vec3 q0 = dFdx(vP), q1 = dFdy(vP); vec2 s0 = dFdx(vT.xy), s1 = dFdy(vT.xy);
+        vec3 q0 = dFdx(vR), q1 = dFdy(vR); vec2 s0 = dFdx(vT.xy), s1 = dFdy(vT.xy);
         vec3 q1p = cross(q1, n), q0p = cross(n, q0);
         vec3 T = q1p * s0.x + q0p * s1.x, B = q1p * s0.y + q0p * s1.y;
         float det = max(dot(T, T), dot(B, B)), sc = det == 0.0 ? 0.0 : inversesqrt(det);
@@ -1051,38 +1052,74 @@ export function fillRocks(pagesInRange) {
   for (const m of rockMeshes) m.instanceMatrix.needsUpdate = true;
 }
 
-// Chairlift terminal: hood on four legs over the wheel post, a deck and an operator hut.
-// Frame: wheel at x = z = 0, ground y = 0, line toward -z.
-const TCOL = { STEEL, DARK, CONC, WALL, SNOWCAP, GLASS, CANOPY: [0.14, 0.28, 0.6], UNDER: [0.1, 0.13, 0.22], DECK: [0.42, 0.31, 0.21] };
-// hood: three stacked outlines (straight sides, half circle behind the wheel) joined by sloped walls, open to the line
-function canopy(R, L, y0, seg = 8) {
-  const ring = (w, y, front) => {
-    const p = [[w, front]];
-    for (let k = 0; k <= seg; k++) { const t = (k / seg) * Math.PI; p.push([w * Math.cos(t), w * Math.sin(t)]); }
-    p.push([-w, front]);
-    return p.map(([x, z]) => new THREE.Vector3(x, y, z));
-  };
-  const rings = [ring(R, y0, -L), ring(R + 0.25, y0 + 0.75, -L - 0.15), ring(R - 0.8, y0 + 1.45, -L + 0.5)];
-  const pos = [];
-  const tri = (a, b, c) => pos.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
-  for (let r = 0; r < rings.length - 1; r++) {
-    const A = rings[r], B = rings[r + 1], n = A.length;
-    for (let i = 0; i < n; i++) { const j = (i + 1) % n; tri(A[i], B[j], A[j]); tri(A[i], B[i], B[j]); }
+// Chairlift terminal, from Jack's trip photos: a long closed pod on raked pylons, the turnaround ring sticking out of its
+// back, a deck and a black operator hut. Frame: wheel at x = z = 0, ground y = 0, line toward -z.
+const TCOL = { STEEL, DARK, UNDER: [0.1, 0.13, 0.22], SOFFIT: [0.36, 0.32, 0.27] };
+// paint by lift: skirt, metal (roof, pylons). Dark grey everywhere but High Alpine.
+const POD_DARK = { skirt: [0.25, 0.26, 0.3], metal: [0.24, 0.25, 0.29] };
+const POD_PAINT = { 'High Alpine': { skirt: [0.35, 0.47, 0.54], metal: [0.5, 0.54, 0.58] } };
+// pod outline from belly to ridge: [m in from the full half width, m above the belly]; the strips between the points are
+// belly flare, skirt, glass, glass, metal roof
+const POD = [[1.1, 0], [0.1, 0.45], [0, 1.6], [0.6, 2.7], [1.7, 3.5], [3.1, 3.9]];
+export const POD_BACK = 0.7;                                 // m the pod reaches behind the wheel
+export const POD_BELLY = 0.2;                                // m from the cable up to the pod's belly: cable, grips and ring run under it
+export const podPylons = (L) => L > 12 ? [[-0.4, -2.6], [-L + 4.2, -L + 4.6]] : [[-0.4, -2.2], [-L + 2.2, -L + 2.4]];   // z at the foot, z at the belly
+// boxes and quads with only the faces that can be seen: skip names faces by axis, + before - (X x Y y Z z)
+function box(w, h, d, skip = '') {
+  const g = new THREE.BoxGeometry(w, h, d).toNonIndexed(), keep = [...'XxYyZz'].flatMap((f, i) => skip.includes(f) ? [] : [i]);
+  const src = g.attributes.position.array, out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(keep.flatMap((i) => [...src.subarray(i * 18, i * 18 + 18)]), 3));
+  return out;
+}
+// corners in order round the face, seen from outside; uv in tiles
+function quadPart(q, uv, col, tile = -1) {
+  const g = new THREE.BufferGeometry(), i6 = [0, 1, 2, 0, 2, 3];
+  g.setAttribute('position', new THREE.Float32BufferAttribute(i6.flatMap((i) => q[i]), 3));
+  const p = part(g, col);
+  if (tile >= 0) p.attributes.aT.array.set(i6.flatMap((i) => [uv[i][0], uv[i][1], tile + 1]));
+  return p;
+}
+// closed shell: the same outline at both ends, leaning in toward the ridge
+function pod(hw, L, y0, paint) {
+  const out = [], r = POD.length - 1, top = POD[r][1];
+  const look = (k) => k === 1 ? [paint.skirt, TILES.podSkirt] : k === 2 || k === 3 ? [[1, 1, 1], TILES.podGlass] : [paint.metal, -1];
+  const lean = (k) => Math.max(0, POD[k][1] - 1.6) / (top - 1.6);
+  const x = (k) => hw - POD[k][0], y = (k) => y0 + POD[k][1], zb = (k) => POD_BACK - 1.5 * lean(k), zf = (k) => -L + 2.4 * lean(k);
+  for (let k = 0; k < r; k++) {
+    const m = look(k), glass = m[1] === TILES.podGlass, pane = glass ? 2.4 : 4;
+    const v0 = glass ? (k - 2) / 2 : 0, v1 = glass ? (k - 1) / 2 - 0.002 : 0.999;
+    const P = (sx, j, z) => [sx * x(j), y(j), z(j)];
+    const face = (a, b, c, d, u) => out.push(quadPart([a, b, c, d], [[u(a), v0], [u(b), v0], [u(c), v1], [u(d), v1]], ...m));
+    const along = (p) => (p[2] + L) / pane, across = (p) => p[0] / pane + 0.5;
+    face(P(1, k, zb), P(1, k, zf), P(1, k + 1, zf), P(1, k + 1, zb), along);
+    face(P(-1, k, zf), P(-1, k, zb), P(-1, k + 1, zb), P(-1, k + 1, zf), along);
+    face(P(-1, k, zb), P(1, k, zb), P(1, k + 1, zb), P(-1, k + 1, zb), across);
+    face(P(1, k, zf), P(-1, k, zf), P(-1, k + 1, zf), P(1, k + 1, zf), across);
   }
-  const cap = (Rg, up) => {
-    const f = THREE.ShapeUtils.triangulateShape(Rg.map((v) => new THREE.Vector2(v.x, v.z)), []);
-    for (const [a, b, c] of f) up ? tri(Rg[a], Rg[c], Rg[b]) : tri(Rg[a], Rg[b], Rg[c]);
-  };
-  cap(rings[2], true);
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  // dark underside
-  const u = [];
-  const f = THREE.ShapeUtils.triangulateShape(rings[0].map((v) => new THREE.Vector2(v.x, v.z)), []);
-  for (const [a, b, c] of f) for (const v of [rings[0][a], rings[0][c], rings[0][b]]) u.push(v.x, v.y + 0.02, v.z);
-  const ug = new THREE.BufferGeometry();
-  ug.setAttribute('position', new THREE.Float32BufferAttribute(u, 3));
-  return [g, ug];
+  out.push(quadPart([[-x(r), y(r), zb(r)], [x(r), y(r), zb(r)], [x(r), y(r), zf(r)], [-x(r), y(r), zf(r)]], null, paint.metal));
+  out.push(quadPart([[-x(0), y0, zf(0)], [x(0), y0, zf(0)], [x(0), y0, zb(0)], [-x(0), y0, zb(0)]], null, TCOL.SOFFIT));
+  return out;
+}
+// the track the grips run on, hung under the belly: two straights and the half ring round the back, with two spokes
+function podTrack(arm, L, y0) {
+  const out = [], h = POD_BELLY + 0.12, n = 9, w = 0.17;
+  for (const s of [1, -1]) out.push(part(box(w * 2, h, L - 0.6, 'YZ').translate(s * arm, y0 - h / 2, -(L - 0.6) / 2), TCOL.STEEL));
+  const p = (i, r, y) => { const a = (i / n) * Math.PI; return [r * Math.cos(a), y, r * Math.sin(a)]; }, a = arm - w, b = arm + w, y1 = y0 - h;
+  for (let i = 0; i < n; i++) {
+    const q = (...c) => out.push(quadPart(c, null, TCOL.STEEL));
+    q(p(i + 1, b, y1), p(i, b, y1), p(i, b, y0), p(i + 1, b, y0));
+    q(p(i, a, y1), p(i + 1, a, y1), p(i + 1, a, y0), p(i, a, y0));
+    q(p(i, b, y0), p(i, a, y0), p(i + 1, a, y0), p(i + 1, b, y0));
+    q(p(i, a, y1), p(i, b, y1), p(i + 1, b, y1), p(i + 1, a, y1));
+  }
+  for (const t of [0.34, 0.66]) { const [x, , z] = p(n * t, arm, 0); out.push(part(box(0.16, 0.14, z, 'Zz').translate(x, y0 - 0.16, z / 2), TCOL.STEEL)); }
+  return out;
+}
+// raked pylon from its concrete foot into the belly: [half width, half depth], feet on the ground at y = foot
+function pylon(z0, z1, hw, hl, foot, belly, col) {
+  const y0 = foot, h = belly + 0.05 - y0, g = box(hw * 2, h, hl * 2, 'Yy').translate(0, h / 2, 0), p = g.attributes.position;
+  for (let k = 0; k < p.count; k++) p.setZ(k, p.getZ(k) + z0 + (z1 - z0) * p.getY(k) / h);
+  return [part(g.translate(0, y0, 0), col), part(box(hw * 2 + 0.9, 1.2, hl * 2 + 0.9, 'y').translate(0, foot - 0.35, z0), [1, 1, 1], null, TILES.concrete)];
 }
 // gable roof: width across, length along z, ridge height
 function gable(w, l, h) {
@@ -1122,33 +1159,24 @@ export function apron(sd, base) {
 }
 // deck footprint in the station frame: [u0, u1] across, [v0, v1] along; side: which side the hut is on (+1 = +x)
 export const deckRect = (arm, side = 1) => side > 0 ? [-(arm + 2.0), arm + 5.0, -7.5, 1.5] : [-(arm + 5.0), arm + 2.0, -7.5, 1.5];
-export function chairTerminal(H = 5, arm = 3, foot = 3, side = 1) {
+// L: m the pod reaches up the line; feet: ground height under each pylon, from the base
+export function chairTerminal(H, arm, foot, side, L, feet, name) {
   const P = [], add = (g, c, tile = -1) => P.push(part(g, c, null, tile)), W = [1, 1, 1];
-  const R = arm + 1.0, L = 7, top = H - 0.35;
-  // wheel post: footing, tapered column, drive box
-  add(new THREE.BoxGeometry(2.2, 0.5, 2.2).translate(0, 0.25, 0), W, TILES.concrete);
-  add(new THREE.CylinderGeometry(0.42, 0.6, H - 0.7, 8).translate(0, 0.5 + (H - 0.7) / 2, 0), TCOL.STEEL);
-  add(new THREE.CylinderGeometry(arm, arm, 0.3, 14).translate(0, H, 0), TCOL.DARK);
-  // hood and legs, just outside the chairs' path
-  const [hood, under] = canopy(R, L, top);
-  add(hood, W, TILES.hood); add(under, TCOL.UNDER);
-  for (const [x, z] of [[-(arm + 1.55), 1.2], [arm + 1.55, 1.2], [-(arm + 1.55), -L + 0.9], [arm + 1.55, -L + 0.9]]) {
-    const h = top - 0.5;
-    add(new THREE.BoxGeometry(0.2, h, 0.2).translate(x, 0.5 + h / 2, z), TCOL.STEEL);
-  }
-  // deck, flush with the snow
-  const [xl, xr, d0, d1] = deckRect(arm, side);
-  add(new THREE.BoxGeometry(xr - xl, 0.5, d1 - d0).translate((xl + xr) / 2, 0.25, (d0 + d1) / 2), W, TILES.deck);
-  add(new THREE.BoxGeometry(xr - xl - 0.2, foot, d1 - d0 - 0.2).translate((xl + xr) / 2, -foot / 2, (d0 + d1) / 2), W, TILES.concrete);   // footing
-  // operator hut
-  const hx = side * (arm + 3.4), hz = -L + 3.2, hb = 0.5;
-  add(new THREE.BoxGeometry(3.0, 2.6, 3.0).translate(hx, hb + 1.3, hz), W, TILES.siding);
-  add(new THREE.BoxGeometry(3.06, 0.9, 2.4).translate(hx, hb + 1.75, hz), W, TILES.window);
-  add(new THREE.BoxGeometry(2.4, 0.9, 3.06).translate(hx, hb + 1.75, hz), W, TILES.window);
-  // snowy gable roof
-  const roof = gable(3.8, 3.8, 1.0).translate(hx, hb + 2.6, hz);
-  add(roof, W, TILES.roofSnow);
-  add(new THREE.BoxGeometry(0.16, 4.4, 0.16).translate(hx - side * 1.6, hb + 2.2, hz - 1.6), TCOL.DARK);   // lamp post
+  const paint = POD_PAINT[name] || POD_DARK, belly = H + POD_BELLY;
+  P.push(...pod(arm + 1.7, L, belly, paint), ...podTrack(arm, L, belly));
+  podPylons(L).forEach(([z0, z1], i) => P.push(...pylon(z0, z1, i ? 0.45 : 0.6, i ? 0.45 : 0.75, feet[i], belly, paint.metal)));
+  // deck, flush with the snow, on its footing
+  const [xl, xr, d0, d1] = deckRect(arm, side), xm = (xl + xr) / 2, zm = (d0 + d1) / 2;
+  add(box(xr - xl, 0.5, d1 - d0, 'y').translate(xm, 0.25, zm), W, TILES.deck);
+  add(box(xr - xl - 0.2, foot, d1 - d0 - 0.2, 'Yy').translate(xm, -foot / 2, zm), W, TILES.concrete);
+  // operator hut: black boards, windows on the two sides along the line, doors at the ends, a flat snowy roof
+  const hx = side * (arm + 3.4), hz = -3.8, hb = 0.5, out = side > 0 ? 'x' : 'X';
+  add(box(3.0, 2.6, 3.0, 'Yy').translate(hx, hb + 1.3, hz), W, TILES.boards);
+  add(box(3.06, 0.9, 2.2, 'YyZz').translate(hx, hb + 1.7, hz), W, TILES.podGlass);
+  add(box(1.0, 2.0, 3.06, 'XxYy').translate(hx - side * 0.6, hb + 1.0, hz), TCOL.DARK);
+  add(box(3.4, 0.16, 3.4, 'Y').translate(hx, hb + 2.68, hz), POD_DARK.metal);
+  add(box(3.4, 0.2, 3.4, 'y').translate(hx, hb + 2.86, hz), W, TILES.roofSnow);
+  add(box(0.16, 5.0, 0.16, 'Yy' + out).translate(hx + side * 1.58, hb + 1.9, hz - 1.3), TCOL.DARK);   // lamp post on the hut's outer wall
   return P;
 }
 

@@ -3,9 +3,9 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.m
 import { MAP } from '../data/mountain.js';
 import { state } from './state.js';
 import { clamp } from './config.js';
-import { CELL, KICKERS, KICK_LIP, LIFT_CUT, NX, NZ, SOLIDS, STATIONS, X0, Z0, addObstacle, deckDist, groundY, kickH, sampleBase, samplePatch } from './world.js';
+import { CELL, KICKERS, KICK_LIP, LIFT_CUT, NX, NZ, SOLIDS, STATIONS, X0, Z0, addObstacle, deckDist, groundY, kickH, sampleBase, samplePatch, stationH } from './world.js';
 import { camera, scene, terrainMat } from './scene.js';
-import { CONC, DARK, GLASS, GW, RING_FAR, SNOWCAP, STEEL, TILES, W, WALL, apron, apronGeos, cablePts, casters, chairTerminal, deckRect, gondolaDeck, gondolaStation, gondolaTerminal, gondolaTower, lampList, liftParts, merge, modelMat, part, placeM, placed } from './buildings.js';
+import { CONC, DARK, GLASS, GW, RING_FAR, SNOWCAP, STEEL, TILES, W, WALL, apron, apronGeos, cablePts, casters, chairTerminal, deckRect, podPylons, gondolaDeck, gondolaStation, gondolaTerminal, gondolaTower, lampList, liftParts, merge, modelMat, part, placeM, placed } from './buildings.js';
 import './trees.js'; // load order: runs after trees.js
 
 // ---------- Lifts on the real lines (OpenStreetMap) ----------
@@ -17,6 +17,9 @@ const LIFT_STYLE = {
   platter: { arm: 1.1, tower: 6.5, term: 3.5, clear: 4, carrier: 'bar', gap: 12, speed: 2.8 },
 };
 const MAX_SPAN = 115;
+// chairlift pods reach this far up the line from the wheel; the slow lifts have short ones. Cut back where the
+// snow rises to less than CHAIR_CLEAR m under the cable, so seats don't brush it.
+const POD_L = 17, POD_SHORT = 9, CHAIR_CLEAR = 2.8, SLOW_LIFTS = new Set(['Campground', 'Assay Hill', 'Meadows']);
 export const LIFTS = MAP.lifts || [];
 export const carriers = { chair: [], cabin: [], bar: [] };
 export const liftPaths = [];
@@ -61,6 +64,11 @@ for (const lift of LIFTS) {
       bx0: pts[i][0] - R, bx1: pts[i][0] + R, bz0: pts[i][1] - R, bz1: pts[i][1] + R };
     stn[i] = sd;
     c[i] = y + (isGondola ? 4.45 : 3.15);
+    if (!isGondola) {
+      const under = (v) => Math.max(...[-st.arm, 0, st.arm].map((u) => groundY(sd.x + cs * u + sn * v, sd.z - sn * u + cs * v)));
+      sd.L = SLOW_LIFTS.has(lift.name) ? POD_SHORT : POD_L;
+      while (sd.L > 8 && c[i] - under(-sd.L) < CHAIR_CLEAR) sd.L -= 0.5;
+    }
   }
   const sagOf = (i) => Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]) * 0.012;
   const cableAt = (i, f) => c[i] + (c[i + 1] - c[i]) * f - sagOf(i) * Math.sin(Math.PI * f);
@@ -86,6 +94,14 @@ for (const lift of LIFTS) {
     if (ok) break;
   }
   for (let i = 1; i < N - 1; i++) c[i] = Math.min(c[i], g[i] + 32);
+  // the cable as hung: level through a pod, then on to the first tower
+  const hungAt = (i, f) => {
+    const len = Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
+    const a = i === 0 && stn[0]?.L ? Math.min(0.5, stn[0].L / len) : 0;
+    const b = i === N - 2 && stn[N - 1]?.L ? 1 - Math.min(0.5, stn[N - 1].L / len) : 1;
+    const t = clamp((f - a) / (b - a), 0, 1);
+    return c[i] + (c[i + 1] - c[i]) * t - sagOf(i) * Math.sin(Math.PI * t);
+  };
   const dirAt = (i) => {
     const a = pts[Math.max(0, i - 1)], b = pts[Math.min(N - 1, i + 1)];
     return Math.atan2(b[0] - a[0], b[1] - a[1]);
@@ -105,11 +121,12 @@ for (const lift of LIFTS) {
     casters.push({ x: pts[i][0], z: pts[i][1], h: th, w: 0.8 });
     addObstacle({ x: pts[i][0], z: pts[i][1], y: g[i], r: 1.1, height: th, what: 'lift tower' });
   }
+  const podFeet = (sd, base) => podPylons(sd.L).map(([z]) => stationH(sd, sd.x + sd.s * z, sd.z + sd.c * z) - base);   // ground under each pylon
   for (const i of [0, N - 1]) {
     const sd = stn[i], yaw = sd ? sd.yaw : dirAt(i) + (i === 0 ? Math.PI : 0), arm = st.arm;
     const base = sd ? sd.y - 0.5 : g[i] - 0.3, hh = c[i] - base;
     const neu = !!sd;
-    const parts = neu && isGondola ? gondolaTerminal(hh, arm, sd.y - sd.lo + 0.6) : neu ? chairTerminal(hh, arm, sd.y - sd.lo + 0.6, sd.hut) : [
+    const parts = neu && isGondola ? gondolaTerminal(hh, arm, sd.y - sd.lo + 0.6) : neu ? chairTerminal(hh, arm, sd.y - sd.lo + 0.6, sd.hut, sd.L, podFeet(sd, base), lift.name) : [
       part(new THREE.BoxGeometry(arm * 2 + 4, 0.6, 9).translate(0, 0.0, 1.5), CONC),
       part(new THREE.BoxGeometry(0.7, hh - 0.6, 0.7).translate(-1.2, (hh - 0.6) / 2, 0), STEEL),
       part(new THREE.BoxGeometry(0.7, hh - 0.6, 0.7).translate(1.2, (hh - 0.6) / 2, 0), STEEL),
@@ -126,14 +143,14 @@ for (const lift of LIFTS) {
     else if (sd) {
       apronGeos.push(apron(sd, base));
       STATIONS.push(sd);
-      // post, legs and hut are solid; deck and apron are snow
-      const L = 7, toW = (u, v) => [sd.x + sd.c * u + sd.s * v, sd.z - sd.s * u + sd.c * v];
-      for (const [u, v, r] of [[0, 0, 0.6], [-(arm + 1.55), 1.2, 0.2], [arm + 1.55, 1.2, 0.2], [-(arm + 1.55), -L + 0.9, 0.2], [arm + 1.55, -L + 0.9, 0.2]]) {
-        const [x, z] = toW(u, v);
-        addObstacle({ x, z, y: sd.y, r, height: hh, what: 'station post' });
-      }
+      // pylons and hut are solid; deck and apron are snow
+      const toW = (u, v) => [sd.x + sd.c * u + sd.s * v, sd.z - sd.s * u + sd.c * v], feet = podFeet(sd, base);
+      podPylons(sd.L).forEach(([v], k) => {
+        const [x, z] = toW(0, v);
+        addObstacle({ x, z, y: base + feet[k], r: k ? 0.55 : 0.75, height: hh - feet[k], what: 'station pylon' });
+      });
       // hut: solid 3 x 3 x 2.6 m box
-      const [hutX, hutZ] = toW(sd.hut * (arm + 3.4), -L + 3.2);
+      const [hutX, hutZ] = toW(sd.hut * (arm + 3.4), -3.8);
       SOLIDS.push({ x: hutX, z: hutZ, y: sd.y + 1.0, hx: 1.5, hy: 1.6, hz: 1.5, c: sd.c, s: sd.s, what: 'lift hut' });
       // no trees on the station or apron
       for (let jj = Math.floor((sd.bz0 - Z0) / CELL); jj <= Math.ceil((sd.bz1 - Z0) / CELL); jj++)
@@ -150,16 +167,19 @@ for (const lift of LIFTS) {
       const y0 = Math.min(base, groundY(hutX, hutZ)) - 0.5, y1 = base + 3.4;
       SOLIDS.push({ x: hutX, z: hutZ, y: (y0 + y1) / 2, hx: 1.6, hy: (y1 - y0) / 2, hz: 1.6, c: cs, s: sn, what: 'lift hut' });
     }
-    if (!isGondola) casters.push({ x: pts[i][0], z: pts[i][1], h: hh, w: arm + 1 });
-    lampList.push((neu && isGondola ? new THREE.Vector3(GW(arm) + 1.2, 4.9, -19.6) : neu ? new THREE.Vector3(sd.hut * (arm + 3.4 - 1.6), 4.9, -7 + 3.2 - 1.6) : new THREE.Vector3(arm + 1.6, 5.6, -1.2)).applyMatrix4(m));
+    if (sd?.L) for (const v of [-2.5, -sd.L / 2, -sd.L + 2.5]) casters.push({ x: sd.x + sd.s * v, z: sd.z + sd.c * v, h: hh + 2.5, w: arm + 1.5 });
+    else if (!isGondola) casters.push({ x: pts[i][0], z: pts[i][1], h: hh, w: arm + 1 });
+    lampList.push((neu && isGondola ? new THREE.Vector3(GW(arm) + 1.2, 4.9, -19.6) : neu ? new THREE.Vector3(sd.hut * (arm + 3.4 + 1.58), 4.9, -3.8 - 1.3) : new THREE.Vector3(arm + 1.6, 5.6, -1.2)).applyMatrix4(m));
   }
   // cable: dense sagging path along the tower tops, with distance along it
   const path = [];
   for (let i = 0; i < N - 1; i++) {
     const len = Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]), n = Math.max(2, Math.ceil(len / 6));
-    for (let k = 0; k < n; k++) {
-      const f = k / n;
-      path.push([pts[i][0] + (pts[i + 1][0] - pts[i][0]) * f, cableAt(i, f), pts[i][1] + (pts[i + 1][1] - pts[i][1]) * f]);
+    const fs = Array.from({ length: n }, (_, k) => k / n);
+    if (i === 0 && stn[0]?.L) fs.push(stn[0].L / len);                 // a point where each pod ends, so the cable bends there
+    if (i === N - 2 && stn[N - 1]?.L) fs.push(1 - stn[N - 1].L / len);
+    for (const f of fs.sort((a, b) => a - b)) {
+      path.push([pts[i][0] + (pts[i + 1][0] - pts[i][0]) * f, hungAt(i, f), pts[i][1] + (pts[i + 1][1] - pts[i][1]) * f]);
     }
   }
   path.push([pts[N - 1][0], c[N - 1], pts[N - 1][1]]);

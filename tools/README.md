@@ -8,7 +8,7 @@ Scripts that build the game's data and art. They read their big inputs from the 
 | --- | --- | --- |
 | `runs/` | `data/runs.js` and `data/runs/` (the 2 m runs, edge trees, signs, ropes, roads, stand-in blocks) | `source-data/runs/` |
 | `goldie/` | Goldie's sprite sheet (`assets/sprites/goldie_body*`) | `art/goldie/` model |
-| `textures/` | The station atlas (`assets/textures/station_atlas*`) and the apr&egrave;s posters | `art/textures/` |
+| `textures/` | The station atlas (`assets/textures/station_atlas*`) and the apr&egrave;s posters. `pod_tiles.py` adds the lift station tiles to the finished atlas, so run it last | `art/textures/` |
 | `prerender/` | Tree and prop sprites with normal maps from a GLB model | a GLB from `art/` |
 | `trellis/` | TRELLIS image-to-3D models and FLUX reference images (Hugging Face) | a reference image |
 | (shared folder) `title-screen/src/` | The title screen art (`assets/title/logo.png`, `goldie.png`): logo SVG + pixel pass, Goldie's custom carve render and pole fix | `art/goldie/` model, `title-screen/src/AudiowideWS.ttf` |
