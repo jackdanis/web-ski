@@ -392,14 +392,33 @@ export const terrainMat = new THREE.ShaderMaterial({
           alb = mix(alb, pw, sn.g * scrape);
           n = normalize(n + vec3(lg.x, 0.0, lg.y) * sn.g * scrape * near);
         } else {
-          // (Tab: physics.chop) after Jack's Campground photos: ribbons of crumbled chunks down the run, old ski tracks
-          // crossing between them, and scraped smooth snow in the gaps. Along a rim the ribbons follow the edge.
+          // (Tab: physics.chop) after Jack's Campground photos: skiers' linked turns down the run, each scraped smooth with
+          // the snow it pushed piled along its outside, and more of it left at the run's sides. Along a rim it follows the edge.
           vec2 dn = vec2(0.0, 1.0);
 #ifdef PATCH
           dn = rd;
 #endif
           float al = dot(vP.xz, dn), ac = dot(vP.xz, vec2(dn.y, -dn.x));
-          float rib = vnoise(vec2(ac * 0.42 + vnoise(vec2(al * 0.1, 4.0)) * 2.5, al * 0.11)) * 0.7 + vnoise(vP.xz * 0.8) * 0.3;
+#ifdef PATCH
+          al = vRun.x; ac = vRun.y;                                                    // along and across the run, bends and all
+#endif
+          float pile = 0.0, swept = 0.0, groove = 0.0, sure = 1.0;
+#ifdef PATCH
+          sure = smoothstep(0.66, 0.96, length(vRun.zw));                              // 0 where two run lines meet (slopes.js)
+#endif
+          for (int q = 0; q < 2; q++) {                                                // two sets of skiers, lanes overlapping
+            float fq = float(q), W = 5.4 + 1.8 * fq, a = ac + fq * 3.3 + (vnoise(vec2(al * 0.03, fq * 9.0)) - 0.5) * 5.0;
+            float id = floor(a / W), h1 = hash(vec2(id, 21.0 + fq)), h2 = hash(vec2(id, 33.0 + fq));
+            float ph = al * 6.2832 / (15.0 + 9.0 * h1) + h2 * 6.2832, sw = sin(ph);
+            float off = (a - (id + 0.5) * W - sw * W * 0.22) * sign(sw), bend = smoothstep(0.1, 0.6, abs(sw));   // m outside the turn
+            float ragged = off + (vnoise(vP.xz * 1.1) - 0.5) * 0.7, here = smoothstep(0.25, 0.45, vnoise(vec2(id * 3.7 + fq, al * 0.03)));
+            pile = max(pile, smoothstep(0.15, 0.5, ragged) * (1.0 - smoothstep(0.8, 1.9, ragged)) * bend * here * smoothstep(0.0, 0.7, W * 0.5 - abs(a - (id + 0.5) * W)));
+            swept = max(swept, (1.0 - smoothstep(0.1, 0.35, abs(off))) * here);
+            groove = max(groove, (1.0 - smoothstep(0.05, 0.1, abs(abs(off) - 0.2))) * here);
+          }
+          pile *= sure; swept *= sure; groove *= sure;
+          float side = smoothstep(-9.0, -2.0, edge) * smoothstep(0.35, 0.65, vnoise(vP.xz * 0.35));
+          float rib = 0.4 + 0.32 * max(pile, side * (1.0 - swept));
           float rim = max(1.0 - abs(edge + 0.5) / 0.9, 1.0 - abs(edge + 2.5) / 0.8);
           rib = mix(rib, 0.3 + 0.5 * smoothstep(0.0, 0.5, rim) * smoothstep(0.1, 0.35, vnoise(vP.xz * 0.5)), rimOnly);
           float clump = smoothstep(0.46, 0.68, rib) * sn.g, close = 1.0 - smoothstep(35.0, 70.0, vD);
@@ -407,13 +426,9 @@ export const terrainMat = new THREE.ShaderMaterial({
           n = normalize(mix(n, fn, sn.g * 0.8));                                         // no corduroy left
           alb *= mix(vec3(1.0), vec3(0.84, 0.89, 0.98), clump * (1.0 - 0.6 * close));      // the ribbons read from far off
           if (close > 0.0) {
-            // old tracks, two sets crossing at a slight angle
-            vec2 tk = vec2(ac + al * 0.28, ac - al * 0.2) + (vnoise(vP.xz * 0.06) - 0.5) * 5.0;
-            vec2 id = floor(tk / 1.7), tf = abs(fract(tk / 1.7) - 0.5) * 1.7;
-            vec2 on = step(vec2(0.45), vec2(hash(vec2(id.x, floor(al / 14.0))), hash(vec2(id.y + 50.0, floor(al / 18.0)))));
-            vec2 gr = (1.0 - smoothstep(0.05, 0.1, abs(tf - 0.16))) * on;                  // a pair of grooves
-            alb *= mix(vec3(1.0), vec3(0.78, 0.84, 0.97), max(gr.x, gr.y) * sn.g * (1.0 - clump) * (1.0 - rimOnly) * close);
-            // crumbled snow: soft heaps at three sizes, swelling out of the smooth snow at a ribbon's sides and sinking
+            // the skis' own grooves along each turn
+            alb *= mix(vec3(1.0), vec3(0.84, 0.89, 0.98), groove * sn.g * (1.0 - clump) * (1.0 - rimOnly) * close);
+            // crumbled snow: soft heaps at three sizes, swelling out of the smooth snow at a pile's sides and sinking
             // back into it, the hollows between a little bluer
             float k = smoothstep(0.0, 0.7, clump) * close;
             if (k > 0.0) {

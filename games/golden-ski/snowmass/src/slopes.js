@@ -341,15 +341,32 @@ for (const r of RUNS) {
     }
   }
 }
+const near = [];   // scratch: distance squared, along, across and offset of each line piece close by
 function groomFrame(x, z) {
   const ci = Math.floor(x / GSEG), cj = Math.floor(z / GSEG);
-  let best = Infinity, u = 0, v = 0, dx = 0, dz = 1;
+  let best = Infinity, u = 0, v = 0, dx = 0, dz = 1, gx = 0, gz = 0;
+  near.length = 0;
   for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
     for (const sg of gsegs.get((ci + di) * 4096 + cj + dj) || []) {
       const px = x - sg.ax, pz = z - sg.az, t = Math.max(0, Math.min(sg.len, px * sg.dx + pz * sg.dz));
       const ex = px - sg.dx * t, ez = pz - sg.dz * t, d = ex * ex + ez * ez;
-      if (d < best) { best = d; u = sg.s0 + t; v = px * sg.dz - pz * sg.dx; dx = sg.dx * sg.pk; dz = sg.dz * sg.pk; }
+      const su = sg.s0 + t, sv = px * sg.dz - pz * sg.dx;
+      near.push(d, su, sv, ex, ez);
+      if (d < best) { best = d; u = su; v = sv; gx = ex; gz = ez; dx = sg.dx * sg.pk; dz = sg.dz * sg.pk; }
     }
+  }
+  // the frame jumps where another line, or the far side of a bend, takes over: shorten the direction within 3 m of that
+  // so the turn tracks in chopped snow can fade out there (scene.js)
+  if (dx * dx + dz * dz < 1.5) {
+    const D = Math.sqrt(best) || 1e-6;
+    let gap = 3;
+    for (let i = 0; i < near.length; i += 5) {
+      if (Math.abs(near[i + 1] - u) + Math.abs(near[i + 2] - v) < 0.3) continue;
+      const E = Math.sqrt(near[i]) || 1e-6, turn = Math.hypot(near[i + 3] / E - gx / D, near[i + 4] / E - gz / D);
+      if (turn > 1e-3) gap = Math.min(gap, (E - D) / turn);
+    }
+    const k = 0.6 + 0.4 * gap / 3;
+    dx *= k; dz *= k;
   }
   return [u, v, dx, dz];
 }
