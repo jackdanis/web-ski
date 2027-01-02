@@ -246,7 +246,55 @@ def oak(out):
     save(out, 'oak', p.col, p.nrm, p.on)
 
 
+GRASS = np.array([[120, 98, 64], [166, 138, 88], [204, 176, 118], [226, 202, 146]])
+WEED = np.array([[82, 70, 58], [118, 100, 80], [150, 130, 104]])
+
+
+def grass(out, name, W, H, blades, seed):
+    # a tuft of dry blades from one root, arching out; a few carry seed heads
+    p = Twigs(W, H, seed)
+    rng = p.rng
+    for k in range(blades):
+        x, y = W / 2 + rng.normal(0, W * 0.08), H - 1.0
+        ang = np.pi / 2 + rng.normal(0, 0.38)
+        length = rng.uniform(0.45, 1.0) * (H - 2)
+        bend = rng.normal(0, 0.012) + 0.02 * np.sign(np.cos(ang))
+        head = rng.random() < 0.3
+        for s_ in np.arange(0, length, 0.6):
+            ang -= bend * (s_ / length) * 2
+            x += np.cos(ang) * 0.6; y -= np.sin(ang) * 0.6
+            c = GRASS[min(3, max(0, int(rng.normal(1.6 - 0.9 * (np.cos(ang) > 0.1), 0.7))))]
+            p.put(x, y, c, (-np.cos(ang) * 0.4, 0.3, 0.85))
+        if head:
+            for d in range(int(rng.integers(2, 4))):
+                p.put(x + rng.integers(-1, 1), y + d, GRASS[0] if d else GRASS[1], (0, 0.4, 0.9))
+    save(out, name, p.col, p.nrm, p.on)
+
+
+def weeds(out):
+    # a few stiff stalks with dried heads: yarrow flat tops and mullein spikes
+    W, H = 30, 40
+    p = Twigs(W, H, 91)
+    rng = p.rng
+    for k, x0 in enumerate([7, 13, 19, 24]):
+        top = rng.uniform(4, 12)
+        x = x0 + rng.normal(0, 0.6); lean = rng.normal(0, 0.06)
+        for y in range(H - 1, int(top), -1):
+            x += lean
+            p.put(x, y, WEED[1] if k % 2 else WEED[0], (0.2, 0.2, 0.95))
+        if k % 2 == 0:                                   # mullein spike
+            for y in range(int(top), int(top) + 9):
+                for dx in (-1, 0, 1):
+                    if rng.random() < 0.7: p.put(x + dx, y, WEED[2 if dx < 0 else 1], (dx * 0.5, 0.3, 0.8))
+        else:                                            # yarrow flat head
+            for dx in range(-3, 4):
+                p.put(x + dx, top - (abs(dx) < 2), WEED[2 if dx < 0 else 1], (dx * 0.15, 0.7, 0.7))
+                if rng.random() < 0.5: p.put(x + dx, top + 1, WEED[0], (0, 0.2, 0.95))
+    save(out, 'weeds', p.col, p.nrm, p.on)
+
+
 if __name__ == '__main__':
     refs, out = sys.argv[1], sys.argv[2]
     for name, args in CONIFERS.items(): conifer(refs, out, name, *args)
     aspen_forked(out); aspen_young(out); snag(out); oak(out)
+    grass(out, 'grass_a', 36, 24, 26, 101); grass(out, 'grass_b', 26, 18, 16, 102); weeds(out)

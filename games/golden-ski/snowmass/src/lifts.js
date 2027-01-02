@@ -5,7 +5,7 @@ import { state } from './state.js';
 import { clamp } from './config.js';
 import { CELL, KICKERS, KICK_LIP, LIFT_CUT, NX, NZ, SOLIDS, STATIONS, X0, Z0, addObstacle, deckDist, groundY, kickH, sampleBase, samplePatch, stationH } from './world.js';
 import { camera, scene, terrainMat } from './scene.js';
-import { CONC, DARK, GLASS, GW, RING_FAR, SNOWCAP, STEEL, TILES, W, WALL, apron, apronGeos, cablePts, casters, chairTerminal, deckRect, podPylons, gondolaDeck, gondolaStation, gondolaTerminal, gondolaTower, lampList, liftParts, merge, modelMat, part, placeM, placed } from './buildings.js';
+import { CONC, DARK, GLASS, RING_FAR, SNOWCAP, STEEL, TILES, W, WALL, apron, apronGeos, cablePts, casters, chairTerminal, deckRect, podPylons, gondolaDeck, gondolaStation, gondolaTerminal, gondolaTower, GPOD_L, GPOD_LEN, lampList, liftParts, merge, modelMat, part, placeM, placed } from './buildings.js';
 import './trees.js'; // load order: runs after trees.js
 
 // ---------- Lifts on the real lines (OpenStreetMap) ----------
@@ -64,7 +64,8 @@ for (const lift of LIFTS) {
       bx0: pts[i][0] - R, bx1: pts[i][0] + R, bz0: pts[i][1] - R, bz1: pts[i][1] + R };
     stn[i] = sd;
     c[i] = y + (isGondola ? 4.45 : 3.15);
-    if (!isGondola) {
+    if (isGondola) sd.L = GPOD_L[lift.name] || GPOD_LEN;
+    else {
       const under = (v) => Math.max(...[-st.arm, 0, st.arm].map((u) => groundY(sd.x + cs * u + sn * v, sd.z - sn * u + cs * v)));
       sd.L = SLOW_LIFTS.has(lift.name) ? POD_SHORT : POD_L;
       while (sd.L > 8 && c[i] - under(-sd.L) < CHAIR_CLEAR) sd.L -= 0.5;
@@ -126,7 +127,7 @@ for (const lift of LIFTS) {
     const sd = stn[i], yaw = sd ? sd.yaw : dirAt(i) + (i === 0 ? Math.PI : 0), arm = st.arm;
     const base = sd ? sd.y - 0.5 : g[i] - 0.3, hh = c[i] - base;
     const neu = !!sd;
-    const parts = neu && isGondola ? gondolaTerminal(hh, arm, sd.y - sd.lo + 0.6) : neu ? chairTerminal(hh, arm, sd.y - sd.lo + 0.6, sd.hut, sd.L, podFeet(sd, base), lift.name) : [
+    const parts = neu && isGondola ? gondolaTerminal(hh, arm, sd.y - sd.lo + 0.6, sd.L) : neu ? chairTerminal(hh, arm, sd.y - sd.lo + 0.6, sd.hut, sd.L, podFeet(sd, base), lift.name) : [
       part(new THREE.BoxGeometry(arm * 2 + 4, 0.6, 9).translate(0, 0.0, 1.5), CONC),
       part(new THREE.BoxGeometry(0.7, hh - 0.6, 0.7).translate(-1.2, (hh - 0.6) / 2, 0), STEEL),
       part(new THREE.BoxGeometry(0.7, hh - 0.6, 0.7).translate(1.2, (hh - 0.6) / 2, 0), STEEL),
@@ -167,9 +168,9 @@ for (const lift of LIFTS) {
       const y0 = Math.min(base, groundY(hutX, hutZ)) - 0.5, y1 = base + 3.4;
       SOLIDS.push({ x: hutX, z: hutZ, y: (y0 + y1) / 2, hx: 1.6, hy: (y1 - y0) / 2, hz: 1.6, c: cs, s: sn, what: 'lift hut' });
     }
-    if (sd?.L) for (const v of [-2.5, -sd.L / 2, -sd.L + 2.5]) casters.push({ x: sd.x + sd.s * v, z: sd.z + sd.c * v, h: hh + 2.5, w: arm + 1.5 });
+    if (sd && !isGondola) for (const v of [-2.5, -sd.L / 2, -sd.L + 2.5]) casters.push({ x: sd.x + sd.s * v, z: sd.z + sd.c * v, h: hh + 2.5, w: arm + 1.5 });
     else if (!isGondola) casters.push({ x: pts[i][0], z: pts[i][1], h: hh, w: arm + 1 });
-    lampList.push((neu && isGondola ? new THREE.Vector3(GW(arm) + 1.2, 4.9, -19.6) : neu ? new THREE.Vector3(sd.hut * (arm + 3.4 + 1.58), 4.9, -3.8 - 1.3) : new THREE.Vector3(arm + 1.6, 5.6, -1.2)).applyMatrix4(m));
+    lampList.push((neu && isGondola ? new THREE.Vector3(arm + 3.8, 4.9, -19.6) : neu ? new THREE.Vector3(sd.hut * (arm + 3.4 + 1.58), 4.9, -3.8 - 1.3) : new THREE.Vector3(arm + 1.6, 5.6, -1.2)).applyMatrix4(m));
   }
   // cable: dense sagging path along the tower tops, with distance along it
   const path = [];
