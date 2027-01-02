@@ -13,7 +13,7 @@ import { debugEl, free, lockPointer } from './debug.js';
 
 const MAX_T = 4000;                    // m: the laser's reach
 const STORE = 'golden-ski-notes';
-const TREE_NAMES = { [KIND.spruce]: 'spruce', [KIND.fir]: 'fir', [KIND.aspen]: 'aspen', [KIND.snowghost]: 'snow ghost' };
+const TREE_NAMES = { [KIND.spruce]: 'spruce', [KIND.fir]: 'fir', [KIND.aspen]: 'aspen', [KIND.snowghost]: 'snow ghost', [KIND.oak]: 'oak brush', [KIND.snag]: 'dead snag' };
 
 // ---------- The laser ----------
 const hit = { on: false, t: 0, p: new THREE.Vector3(), what: '', obj: null };
