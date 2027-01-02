@@ -67,7 +67,7 @@ POSES.idle.arm = [V(0.2, -1, 0.05), V(-0.2, -1, 0.05)]; POSES.idle.fore = [V(0.1
 
 // The jump, second pass (Jack 2026-12-21: more poses for the levels of jump, like BOTW). Three jumps by her speed at
 // take-off, each with its own rise, peak and fall, plus a long fall and three landings:
-//   hop (standing): jump_crouch, hop_rise, hop_apex, hop_fall, land_soft
+//   hop (standing): jump_crouch, hop_rise, hop_rise2, hop_apex, hop_fall, hop_fall2, land_soft
 //   leap (running): leap_push, leap_rise, leap_apex, leap_fall, land_run     (_r: right leg leads, _l: left)
 //   dash (sprinting): dash_rise, dash_apex, dash_fall                        (_r / _l; shares leap_push and land_run)
 //   fall_long (off a drop, or a long time in the air), land_hard (after one)
@@ -89,26 +89,30 @@ function flipped(p) {
   return Object.assign({}, p, { thigh: sw(p.thigh), shin: sw(p.shin), arm: sw(p.arm), fore: sw(p.fore), footPitch: [p.footPitch[1], p.footPitch[0]], look: -p.look });
 }
 const FWD = [0.15, -0.35, 0.8], FWD_F = [0.1, 0.25, 0.8], BACK = [0.25, -0.65, -0.6], BACK_F = [0.2, -0.85, -0.45];
+const RUN_A = [0.15, -0.75, 0.45], RUN_F = [0.1, -0.1, 0.9];
 const R_ = (v) => [-v[0], v[1], v[2]];
 // standing hop
-POSES.jump_crouch = jumpPose(0.6, [55, 95], [50, 90], [0.2, -0.8, -0.55], [0.15, -0.85, -0.45]);
-POSES.hop_rise = jumpPose(0.08, [6, 10, -30], [-6, 14, -30], [0.35, -0.2, 0.7], [0.3, 0.45, 0.6]);
-POSES.hop_apex = jumpPose(0.15, [58, 88, -10], [42, 72, -10], [0.75, -0.1, 0.2], [0.7, 0.2, 0.3]);
-POSES.hop_fall = jumpPose(0.08, [22, 26, -12], [8, 20, -12], [0.8, 0, 0.1], [0.75, 0.3, 0.15]);
-POSES.land_soft = jumpPose(0.5, [50, 90], [45, 85], [0.35, -0.5, 0.6], [0.25, -0.3, 0.8]);
+POSES.jump_crouch = jumpPose(0.35, [36, 62], [32, 56], [0.2, -0.9, -0.3], [0.15, -0.8, 0.1]);
+// her arms lift through the hop and are highest as she comes down (Jack 2027-01-01), two frames each way
+POSES.hop_rise = jumpPose(0.06, [4, 6, -25], [-4, 8, -25], [0.22, -0.85, 0.3], [0.15, -0.3, 0.85]);
+POSES.hop_rise2 = jumpPose(0.07, [12, 18, -22], [2, 14, -22], [0.35, -0.7, 0.35], [0.3, -0.05, 0.85]);
+POSES.hop_apex = jumpPose(0.1, [28, 46, -8], [18, 34, -8], [0.5, -0.6, 0.3], [0.45, 0.1, 0.75]);
+POSES.hop_fall = jumpPose(0.06, [18, 26, -10], [8, 16, -10], [0.65, -0.45, 0.2], [0.6, 0.25, 0.5]);
+POSES.hop_fall2 = jumpPose(0.08, [12, 16, -10], [6, 10, -10], [0.5, -0.65, 0.2], [0.4, -0.15, 0.7]);
+POSES.land_soft = jumpPose(0.3, [32, 58], [28, 52], [0.25, -0.8, 0.3], [0.2, -0.4, 0.8]);
 // long fall and the landing after it
 POSES.fall_long = jumpPose(0.02, [26, 46, -15], [8, 34, -15], [0.7, 0.3, 0.15], [0.55, 0.7, 0.2], [-0.8, 0.15, -0.1], [-0.75, 0.5, -0.05]);
 POSES.land_hard = jumpPose(0.8, [78, 128], [72, 122], [0.3, -0.75, 0.55], [0.25, -0.92, 0.35]);
 // running leap and sprint leap: right leg leads (her left arm comes forward); _l is the same flipped
 const LEAPS = {
-  leap_push: jumpPose(0.35, [-25, 10, -30], [58, 95], FWD, FWD_F, R_(BACK), R_(BACK_F)),
-  leap_rise: jumpPose(0.3, [-32, 36, -25], [58, 82, -5], FWD, FWD_F, R_(BACK), R_(BACK_F)),
-  leap_apex: jumpPose(0.2, [-42, 72, -25], [56, 50, -5], [0.6, -0.1, 0.45], [0.55, 0.15, 0.6], [-0.72, -0.1, -0.25], [-0.7, 0.1, -0.35]),
-  leap_fall: jumpPose(0.1, [-10, 52, -15], [46, 14], [0.8, -0.1, 0.2], [0.75, 0.2, 0.25]),
-  land_run: jumpPose(0.3, [-20, 62, -15], [36, 46], [0.2, -0.75, 0.45], [0.15, -0.5, 0.75], R_(BACK), R_(BACK_F)),
-  dash_rise: jumpPose(0.6, [-40, 22, -30], [62, 96, -5], FWD, FWD_F, R_(BACK), R_(BACK_F)),
-  dash_apex: jumpPose(0.45, [-52, 82, -30], [62, 44, -5], [0.2, 0.1, 0.9], [0.15, 0.3, 0.9], [-0.3, -0.45, -0.8], [-0.25, -0.6, -0.7]),
-  dash_fall: jumpPose(0.3, [-15, 62, -15], [56, 20], [0.65, 0, 0.3], [0.55, 0.3, 0.4]),
+  leap_push: jumpPose(0.25, [-20, 8, -25], [40, 70], RUN_A, RUN_F, R_(BACK), R_(BACK_F)),
+  leap_rise: jumpPose(0.22, [-25, 28, -20], [42, 62, -5], RUN_A, RUN_F, R_(BACK), R_(BACK_F)),
+  leap_apex: jumpPose(0.16, [-28, 45, -20], [40, 40, -5], [0.3, -0.8, 0.35], [0.25, -0.3, 0.8], [-0.35, -0.85, -0.2], [-0.3, -0.7, 0.2]),
+  leap_fall: jumpPose(0.1, [-8, 35, -12], [34, 12], [0.35, -0.8, 0.15], [0.3, -0.4, 0.7]),
+  land_run: jumpPose(0.25, [-15, 45, -12], [30, 38], RUN_A, RUN_F, R_(BACK), R_(BACK_F)),
+  dash_rise: jumpPose(0.5, [-32, 20, -28], [50, 80, -5], FWD, FWD_F, R_(BACK), R_(BACK_F)),
+  dash_apex: jumpPose(0.4, [-40, 60, -25], [50, 40, -5], [0.2, -0.5, 0.75], [0.15, 0.2, 0.9], [-0.25, -0.7, -0.6], [-0.2, -0.85, -0.4]),
+  dash_fall: jumpPose(0.28, [-12, 45, -12], [44, 18], [0.35, -0.75, 0.25], [0.3, -0.3, 0.75]),
 };
 for (const k in LEAPS) { POSES[k + '_r'] = LEAPS[k]; POSES[k + '_l'] = flipped(LEAPS[k]); }
 

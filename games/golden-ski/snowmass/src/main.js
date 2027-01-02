@@ -381,7 +381,9 @@ function footPose() {
     if (sk.hop === 'drop') return 'hop_fall';
     if (sk.airTime < 0.07) return sk.hop === 'hop' ? 'jump_crouch' : 'leap_push' + side;
     const part = sk.vel.y > 0.45 * JUMP_V ? 'rise' : sk.vel.y > -0.45 * JUMP_V ? 'apex' : 'fall';
-    return sk.hop + '_' + part + (sk.hop === 'hop' ? '' : side);
+    // the standing hop has two frames each way, so her arms are seen lifting and coming back down
+    if (sk.hop === 'hop') return 'hop_' + part + (part === 'rise' && sk.vel.y < 0.72 * JUMP_V || part === 'fall' && sk.vel.y < -0.72 * JUMP_V ? '2' : '');
+    return sk.hop + '_' + part + side;
   }
   if (sk.landT > 0) return sk.landQ === 'hard' ? 'land_hard' : sk.landQ === 'run' ? 'land_run' + side : 'land_soft';
   return sk.gait ? sk.gait + Math.floor(sk.stride * 12) % 12 : 'idle';
