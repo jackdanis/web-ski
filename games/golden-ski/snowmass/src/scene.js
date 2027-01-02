@@ -128,6 +128,11 @@ export const [goldieTrickT, goldieTrickN] = await Promise.all([loadTex('sprites/
 goldieTrickT.flipY = goldieTrickN.flipY = false;
 export const GOLDIE_TRICK = await (await fetch(new URL('../assets/sprites/goldie_trick.json', import.meta.url))).json();
 // On foot she is two cards from two sheets: legs (pants, boots) and upper (jacket, arms, head), the jacket over the pants.
+// skids (legs turned under her, chest facing her way) and the pole push in a turn
+export const [goldieSkidT, goldieSkidN] = await Promise.all([loadTex('sprites/goldie_skid'), loadTex('sprites/goldie_skid_n')]);
+goldieSkidT.flipY = goldieSkidN.flipY = false;
+export const GOLDIE_SKID = await (await fetch(new URL('../assets/sprites/goldie_skid.json', import.meta.url))).json();
+// on foot: legs and upper body
 export const [goldieLegsT, goldieLegsN, goldieUpperT, goldieUpperN] = await Promise.all(
   ['goldie_legs', 'goldie_legs_n', 'goldie_upper', 'goldie_upper_n'].map((n) => loadTex('sprites/' + n)));
 goldieLegsT.flipY = goldieLegsN.flipY = goldieUpperT.flipY = goldieUpperN.flipY = false;

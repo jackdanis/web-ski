@@ -25,6 +25,11 @@ export const FLIP_SKIS = [-0.664, 0.408];
 export const AIR_ELEVS = [-90, -67.5, -45, -22.5, 0, 22.5, 45, 67.5, 90];
 // The moving carve comes at three edge angles (degrees), frames carve15_l .. carve45_r; carve_l/r is the turn on the spot.
 export const CARVE_EDGES = [15, 30, 45];
+// Her skis thrown sideways (goldie_skid.json): how far from her way each frame is drawn for, and how far up on their
+// edges her skis and legs are (degrees). slide is the end of a hard turn: leaning in with the tails sliding out.
+export const SKIDS = [{ pose: 'skid1', swing: 25, edge: 12 }, { pose: 'skid2', swing: 50, edge: 22 }, { pose: 'skid3', swing: 75, edge: 32 }];
+export const SLIDE = { pose: 'slide', edge: 38 };
+export const POLE_LEAN = 20;       // the pole push in a turn (pole_reach_l .. pole_push_r) is drawn at this lean
 export const SHEET_PX = GOLDIE.pxPerM, [SHEET_W, SHEET_H] = GOLDIE.size;
 export const SHEET_YAWS = [0, 22.5, 45, 67.5, 90, 112.5, 135, 157.5, 180];
 export const SKIER_LIT = { sunColor: { value: SUN_COLOR }, skyColor: { value: SKY_COLOR }, bounce: { value: BOUNCE }, uLit: { value: 1 } };

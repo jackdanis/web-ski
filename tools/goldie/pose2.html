@@ -70,8 +70,8 @@ const POSES = {
 };
 const mx = v => new THREE.Vector3(-v.x, v.y, v.z);
 function mirror(p) {
-  const q = { rot: { yaw: -p.rot.yaw, roll: -p.rot.roll, pitch: p.rot.pitch }, look: p.look && -p.look, torso: mx(p.torso), head: mx(p.head), skiYaw: [-p.skiYaw[1], -p.skiYaw[0]], skiPitch: p.skiPitch, ground: p.ground };
-  for (const k of ['thigh', 'shin', 'arm', 'fore', 'pole']) q[k] = [mx(p[k][1]), mx(p[k][0])];
+  const q = { rot: { yaw: -p.rot.yaw, roll: -p.rot.roll, pitch: p.rot.pitch }, look: p.look && -p.look, legRot: p.legRot && { roll: -p.legRot.roll }, plant: p.plant && [1, 0].map((i) => [-p.plant[i][0], ...p.plant[i].slice(1)]), torso: mx(p.torso), head: mx(p.head), skiYaw: [-p.skiYaw[1], -p.skiYaw[0]], skiPitch: p.skiPitch, ground: p.ground };
+  for (const k of ['thigh', 'shin', 'arm', 'fore', 'pole']) if (p[k]) q[k] = [mx(p[k][1]), mx(p[k][0])];
   return q;
 }
 POSES.carve_r = mirror(POSES.carve_l);
@@ -235,12 +235,15 @@ window.pose = function (name) {
   model.position.set(0, 0, 0); model.updateMatrixWorld(true);
   const R = new THREE.Quaternion().setFromEuler(new THREE.Euler(p.rot.pitch * deg, p.rot.yaw * deg, -p.rot.roll * deg, 'YXZ'));
   const W = d => d.clone().applyQuaternion(R);
+  // the legs' own frame, when the hips above them turn or fold on their own (skids, leaning pole pushes)
+  const g = p.legRot, RL = g ? new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, -g.roll * deg)) : R;
+  const WL = d => d.clone().applyQuaternion(RL);
   // hips carry the whole-body rotation
   const hips = bones.Hips; hips.getWorldQuaternion(_wq); _wq.premultiply(R); hips.parent.getWorldQuaternion(_pq); hips.quaternion.copy(_pq.invert().multiply(_wq)); hips.updateMatrixWorld(true);
   const look = p.look ? new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), p.look * deg) : null;
   const T = d => look ? W(d.clone().applyQuaternion(look)) : W(d);
   if (look) { // twist the upper body round her up axis so the chest really turns, not just bends
-    const tw = new THREE.Quaternion().setFromAxisAngle(W(new THREE.Vector3(0, 1, 0)), p.look * deg), sp = bones.Spine;
+    const tw = new THREE.Quaternion().setFromAxisAngle(W(new THREE.Vector3(0, 1, 0)), (p.look - (p.legRot ? p.rot.yaw : 0)) * deg), sp = bones.Spine;
     sp.getWorldQuaternion(_wq); _wq.premultiply(tw); sp.parent.getWorldQuaternion(_pq); sp.quaternion.copy(_pq.invert().multiply(_wq)); sp.updateMatrixWorld(true);
   }
   aim(bones.Spine, bones.Spine1, T(p.torso)); aim(bones.Spine1, bones.Spine2, T(p.torso)); aim(bones.Spine2, bones.Neck, T(p.torso));
@@ -248,9 +251,9 @@ window.pose = function (name) {
   ['Left', 'Right'].forEach((s, i) => {
     aim(bones[s + 'Arm'], bones[s + 'ForeArm'], T(p.arm[i])); aim(bones[s + 'ForeArm'], bones[s + 'Hand'], T(p.fore[i]));
     aim(bones[s + 'Hand'], bones[s + 'HandMiddle1'], T(p.fore[i]));
-    aim(bones[s + 'UpLeg'], bones[s + 'Leg'], W(p.thigh[i])); aim(bones[s + 'Leg'], bones[s + 'Foot'], W(p.shin[i]));
+    aim(bones[s + 'UpLeg'], bones[s + 'Leg'], WL(p.thigh[i])); aim(bones[s + 'Leg'], bones[s + 'Foot'], WL(p.shin[i]));
     const fy = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), p.skiYaw[i] * deg).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -(p.skiPitch || 0) * deg));
-    aim(bones[s + 'Foot'], bones[s + 'ToeBase'], W(footBind[i].clone().applyQuaternion(fy)));
+    aim(bones[s + 'Foot'], bones[s + 'ToeBase'], WL(footBind[i].clone().applyQuaternion(fy)));
   });
   model.updateMatrixWorld(true);
   // poles: grip in the glove, 1.15 m long
