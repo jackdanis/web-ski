@@ -262,7 +262,7 @@ function logCell(logs, i, j, k, h, c, a) {
   // circles every 1.5 m along it, blocking from the snow up to the top of the log
   for (let s = 0.75; s < len; s += 1.5) {
     const px = x + dx * s, pz = z + dz * s, top = y0 + (y1 - y0) * s / len + rad * 1.6, gy = groundY(px, pz);
-    const o = { x: px, z: pz, y: gy, height: (top - gy) / 0.8, r: rad, what: 'log' };
+    const o = { x: px, z: pz, y: gy, height: Math.max(0.05, top - gy) / 0.8, r: rad, what: 'log' };
     l.parts.push(o); addObstacle(o);
   }
   logs.push(l);
