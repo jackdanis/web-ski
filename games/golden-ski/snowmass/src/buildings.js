@@ -1276,6 +1276,11 @@ export const gondolaColumns = (L) => L > 14 ? [-0.6, -L / 2, -L + 2.4] : [-0.6, 
 const GREY = [0.44, 0.47, 0.51];
 // belly flare, pale lip, dark ribbed skirt, then the barrel roof
 const GPOD = [[0.9, 0], [0, 0.3], [0, 0.75], [0.15, 2.3], [0.9, 3.5], [2.3, 4.4], [4.1, 4.85]];
+// the strip of a station's side that carries the lift's name (liftnames.js); H: m from the base up to the cable
+export const nameStrip = (gondola, H, arm) => {
+  const [O, k, hw] = gondola ? [GPOD, 2, arm + 2.6] : [POD, 1, arm + 1.7], y = H + POD_BELLY;
+  return { hw: hw - O[k][0], in1: O[k + 1][0] - O[k][0], y0: y + O[k][1], y1: y + O[k + 1][1] };
+};
 export function gondolaTerminal(H, arm, foot, L) {
   const P = [], add = (g, c, tile = -1) => P.push(part(g, c, null, tile));
   const [xl, xr, d0, d1] = gondolaDeck(arm), zm = (d0 + d1) / 2, hw = arm + 2.6, belly = H + POD_BELLY, rec = 1.8;

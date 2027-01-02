@@ -5,7 +5,8 @@ import { state } from './state.js';
 import { clamp } from './config.js';
 import { CELL, KICKERS, KICK_LIP, LIFT_CUT, NX, NZ, SOLIDS, STATIONS, X0, Z0, addObstacle, deckDist, groundY, kickH, sampleBase, samplePatch, stationH } from './world.js';
 import { camera, scene, terrainMat } from './scene.js';
-import { CONC, DARK, GLASS, RING_FAR, SNOWCAP, STEEL, TILES, W, WALL, apron, apronGeos, cablePts, casters, chairTerminal, deckRect, podPylons, gondolaDeck, gondolaStation, gondolaTerminal, gondolaTower, GPOD_L, GPOD_LEN, lampList, liftParts, merge, modelMat, part, placeM, placed } from './buildings.js';
+import { CONC, DARK, GLASS, RING_FAR, SNOWCAP, STEEL, TILES, W, WALL, apron, apronGeos, cablePts, casters, chairTerminal, deckRect, podPylons, gondolaDeck, gondolaStation, gondolaTerminal, gondolaTower, GPOD_L, GPOD_LEN, lampList, liftParts, merge, modelMat, nameStrip, part, placeM, placed } from './buildings.js';
+import { addLiftNames } from './liftnames.js';
 import './trees.js'; // load order: runs after trees.js
 
 // ---------- Lifts on the real lines (OpenStreetMap) ----------
@@ -22,7 +23,7 @@ const MAX_SPAN = 115;
 const POD_L = 17, POD_SHORT = 9, CHAIR_CLEAR = 2.8, SLOW_LIFTS = new Set(['Campground', 'Assay Hill', 'Meadows']);
 export const LIFTS = MAP.lifts || [];
 export const carriers = { chair: [], cabin: [], bar: [] };
-export const liftPaths = [];
+export const liftPaths = [], nameSpots = [];   // nameSpots: where each station carries its lift's name
 const LIFT_ENDS = LIFTS.flatMap((l) => [l.points[0], l.points[l.points.length - 1]].map((p) => ({ lift: l, x: p[0], z: p[1] })));
 for (const lift of LIFTS) {
   lift.partsFrom = liftParts.length;
@@ -140,6 +141,7 @@ for (const lift of LIFTS) {
     ];
     const m = placeM(pts[i][0], base, pts[i][1], yaw);
     liftParts.push(...placed(parts, m));
+    if (sd) nameSpots.push({ name: lift.name, m, L: sd.L, ...nameStrip(isGondola, hh, arm) });
     if (sd && isGondola) gondolaStation(sd, arm, hh, base, m, lift.name === 'Elk Camp Gondola' && g[i] >= Math.max(g[0], g[N - 1]));
     else if (sd) {
       apronGeos.push(apron(sd, base));
@@ -208,6 +210,7 @@ for (const lift of LIFTS) {
   }
   for (let d = 0; d < 2 * L; d += st.gap) carriers[st.carrier].push({ lp, s0: d });
 }
+addLiftNames(nameSpots);
 // one mesh per lift, so the camera skips lifts out of view
 LIFTS.forEach((lift, n) => {
   const parts = liftParts.slice(lift.partsFrom, n + 1 < LIFTS.length ? LIFTS[n + 1].partsFrom : liftParts.length);
