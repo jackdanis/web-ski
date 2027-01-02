@@ -293,8 +293,37 @@ def weeds(out):
     save(out, 'weeds', p.col, p.nrm, p.on)
 
 
+WILLOW = np.array([[66, 38, 32], [96, 54, 40], [124, 72, 50], [150, 98, 64], [184, 136, 88], [212, 172, 120]])
+
+
+def willow(out, name, W, H, stems, seed):
+    # mountain willow: many thin, nearly straight red-brown stems fanning up out of one clump, a few side shoots
+    p = Twigs(W, H, seed)
+    rng = p.rng
+    for k in range(stems):
+        x, y = W / 2 + rng.normal(0, W * 0.06), H - 1.0
+        ang = np.pi / 2 + rng.normal(0, 0.32)
+        length = rng.uniform(0.55, 1.0) * (H - 2) / max(0.6, np.sin(ang))
+        for s_ in np.arange(0, length, 0.7):
+            ang += rng.normal(0, 0.01)
+            x += np.cos(ang) * 0.7; y -= np.sin(ang) * 0.7
+            # dark red at the root, warming to pale gold at the tips and on the outer stems, as on the ref;
+            # the outer stems' normals face out so the game light catches the rim
+            lit = np.cos(ang) < 0.05                             # sun from the left
+            out_ = abs(x - W / 2) / (W / 2)
+            c = WILLOW[min(5, max(0, int(rng.normal(1.0 + (0.8 if lit else 0) + 2.6 * (s_ / length) + 1.2 * out_, 0.55))))]
+            side = np.sign(x - W / 2)
+            p.put(x, y, c, (side * (0.35 + 0.5 * out_), 0.3 + 0.3 * (s_ / length), 0.8))
+            if s_ > length * 0.35 and rng.random() < 0.025:      # short side shoot
+                a2 = ang + rng.choice([-1, 1]) * rng.uniform(0.25, 0.5); xx, yy = x, y
+                for _ in range(int(rng.integers(3, 7))):
+                    xx += np.cos(a2) * 0.7; yy -= np.sin(a2) * 0.7; p.put(xx, yy, WILLOW[2], (-np.cos(a2) * 0.5, 0.3, 0.8))
+    save(out, name, p.col, p.nrm, p.on)
+
+
 if __name__ == '__main__':
     refs, out = sys.argv[1], sys.argv[2]
     for name, args in CONIFERS.items(): conifer(refs, out, name, *args)
     aspen_forked(out); aspen_young(out); snag(out); oak(out)
     grass(out, 'grass_a', 36, 24, 26, 101); grass(out, 'grass_b', 26, 18, 16, 102); weeds(out)
+    willow(out, 'willow_a', 60, 44, 26, 111); willow(out, 'willow_b', 42, 30, 20, 112)
