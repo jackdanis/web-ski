@@ -377,6 +377,7 @@ export const terrainMat = new THREE.ShaderMaterial({
       }
       // the run's own snow: bumps (never groomed) or chopped (skied off since the groomer)
       vec2 sn = texture2D(uSnowT, (vP.xz - uSnowG.xy) / uSnowG.zw).rg;
+      float rimOnly = 1.0 - smoothstep(0.0, 0.6, sn.g);
       if (uChop > 0.0) sn.g = max(sn.g, (1.0 - sn.r) * smoothstep(-uChop, -0.3 * uChop, edge + (vnoise(vP.xz * 0.5) - 0.5) * 1.5));   // rough rim
       if (edge < 0.0 && sn.r + sn.g > 0.02) {
         vec3 pw = mix(uSnow, texture2D(uPow, uv).rgb * uSnow, 0.45 * near);
@@ -387,8 +388,46 @@ export const terrainMat = new THREE.ShaderMaterial({
         // chopped: corduroy scraped away in patches, small lumps where it was pushed around
         float scrape = smoothstep(0.42, 0.6, vnoise(vP.xz * 0.25) * 0.7 + vnoise(vP.xz * 0.9) * 0.3);
         vec2 lg = vec2(vnoise(vP.xz * 1.1 + 7.0) - vnoise(vP.xz * 1.1 + vec2(7.4, 7.0)), vnoise(vP.xz * 1.1 + 7.0) - vnoise(vP.xz * 1.1 + vec2(7.0, 7.4))) * 0.9;
-        alb = mix(alb, pw, sn.g * scrape);
-        n = normalize(n + vec3(lg.x, 0.0, lg.y) * sn.g * scrape * near);
+        if (uChop == 0.0) {
+          alb = mix(alb, pw, sn.g * scrape);
+          n = normalize(n + vec3(lg.x, 0.0, lg.y) * sn.g * scrape * near);
+        } else {
+          // (Tab: physics.chop) after Jack's Campground photos: ribbons of crumbled chunks down the run, old ski tracks
+          // crossing between them, and scraped smooth snow in the gaps. Along a rim the ribbons follow the edge.
+          vec2 dn = vec2(0.0, 1.0);
+#ifdef PATCH
+          dn = rd;
+#endif
+          float al = dot(vP.xz, dn), ac = dot(vP.xz, vec2(dn.y, -dn.x));
+          float rib = vnoise(vec2(ac * 0.42 + vnoise(vec2(al * 0.1, 4.0)) * 2.5, al * 0.11)) * 0.7 + vnoise(vP.xz * 0.8) * 0.3;
+          float rim = max(1.0 - abs(edge + 0.5) / 0.9, 1.0 - abs(edge + 2.5) / 0.8);
+          rib = mix(rib, 0.3 + 0.5 * smoothstep(0.0, 0.5, rim) * smoothstep(0.1, 0.35, vnoise(vP.xz * 0.5)), rimOnly);
+          float clump = smoothstep(0.46, 0.68, rib) * sn.g, close = 1.0 - smoothstep(35.0, 70.0, vD);
+          alb = mix(alb, uSnow, sn.g * 0.6);
+          n = normalize(mix(n, fn, sn.g * 0.8));                                         // no corduroy left
+          alb *= mix(vec3(1.0), vec3(0.84, 0.89, 0.98), clump * (1.0 - 0.6 * close));      // the ribbons read from far off
+          if (close > 0.0) {
+            // old tracks, two sets crossing at a slight angle
+            vec2 tk = vec2(ac + al * 0.28, ac - al * 0.2) + (vnoise(vP.xz * 0.06) - 0.5) * 5.0;
+            vec2 id = floor(tk / 1.7), tf = abs(fract(tk / 1.7) - 0.5) * 1.7;
+            vec2 on = step(vec2(0.45), vec2(hash(vec2(id.x, floor(al / 14.0))), hash(vec2(id.y + 50.0, floor(al / 18.0)))));
+            vec2 gr = (1.0 - smoothstep(0.05, 0.1, abs(tf - 0.16))) * on;                  // a pair of grooves
+            alb *= mix(vec3(1.0), vec3(0.78, 0.84, 0.97), max(gr.x, gr.y) * sn.g * (1.0 - clump) * (1.0 - rimOnly) * close);
+            // chunks: rounded blocks of a few sizes, lit from their own slope, each with a dark foot
+            vec2 q = vP.xz * 3.0 + (vec2(vnoise(vP.xz * 5.0), vnoise(vP.xz * 5.0 + 40.0)) - 0.5) * 0.55, c0 = floor(q), to = vec2(0.0);   // ragged outlines
+            float best = 9.0;
+            for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+              vec2 c = c0 + vec2(float(i), float(j));
+              float h = hash(c + 31.0), r = h < clump * 0.72 ? 0.25 + 0.6 * h * hash(c + 63.0) + 0.25 * step(0.9, hash(c + 77.0)) : 0.001;   // thinner at a ribbon's sides
+              vec2 v = q - (c + 0.2 + 0.6 * vec2(hash(c), hash(c + 17.0)));
+              float d = length(v) / r;
+              if (d < best) { best = d; to = v / r; }
+            }
+            float k = min(1.0, clump * 2.0) * close;
+            if (best < 1.0) { n = normalize(n + vec3(to.x, 0.0, to.y) * smoothstep(0.0, 0.8, best) * 1.0 * k); alb = mix(alb, uSnow * 1.04, 0.7 * k); }
+            else alb *= mix(vec3(1.0), vec3(0.68, 0.76, 0.95), k * (1.0 - smoothstep(1.2, 1.7, best)) * smoothstep(-0.2, 0.3, -dot(normalize(to), normalize(uSun.xz))));
+          }
+        }
       }
       // windrow just off the groomed edge, then a thin shadow line
       if (edge > 0.0 && edge < 1.6) { alb = mix(alb, vec3(1.0), 0.35); n = normalize(n + vec3(0.0, 0.25, 0.0)); }
