@@ -417,12 +417,12 @@ export const terrainMat = new THREE.ShaderMaterial({
             // back into it, the hollows between a little bluer
             float k = smoothstep(0.0, 0.7, clump) * close;
             if (k > 0.0) {
-              const float E = 0.12;
+              const float E = 0.1;
               vec2 w = vP.xz + (vec2(vnoise(vP.xz * 1.3), vnoise(vP.xz * 1.3 + 40.0)) - 0.5) * 0.25;
-              #define HEAP(p) (vnoise((p) * 1.8) * 0.45 + vnoise((p) * 3.9 + 11.0) * 0.35 + vnoise((p) * 7.5 + 23.0) * 0.2)
+              #define HEAP(p) (vnoise((p) * 1.8) * 0.5 + abs(vnoise((p) * 3.4 + 11.0) - 0.5) * 0.72 + abs(vnoise((p) * 6.5 + 23.0) - 0.5) * 0.3)   // the last two are creased: lumps with a break between them
               float hp = HEAP(w), hx = HEAP(w + vec2(E, 0.0)), hz = HEAP(w + vec2(0.0, E));
-              n = normalize(n - vec3(hx - hp, 0.0, hz - hp) / E * 0.3 * k);
-              alb *= mix(vec3(1.0), vec3(0.86, 0.91, 0.99), k * (1.0 - smoothstep(0.32, 0.5, hp)));
+              n = normalize(n - vec3(hx - hp, 0.0, hz - hp) / E * 0.32 * k);
+              alb *= mix(vec3(1.0), vec3(0.84, 0.9, 0.99), k * (1.0 - smoothstep(0.26, 0.42, hp)));
             }
           }
         }
