@@ -84,9 +84,9 @@ export const atlas = (() => {
   const map = paint(false, false);
   return { map, normal: paint(true, false), stormMap: paint(false, true), stormNormal: paint(true, true), rects };
 })();
-// where the thin bare trees sit across the atlas: single aspen, aspen clump, then the oak brush, forked and young aspen, the snag, grass and weeds
+// where the thin bare trees sit across the atlas: single aspen, aspen clump, then the oak brush, forked and young aspen, the snag, grass, weeds and willow
 const ASPEN_U = (() => { const one = atlas.rects[LOOK.aspen], many = atlas.rects.find((r) => r.clump === 'aspen'); return new THREE.Vector4(one.u0, one.u1, many.u0, many.u1); })();
-const THIN_U = new THREE.Vector2(atlas.rects[LOOK.oak].u0, atlas.rects[LOOK.weeds].u1);
+const THIN_U = new THREE.Vector2(atlas.rects[LOOK.oak].u0, atlas.rects[LOOK.willow_b].u1);
 const CLUMP_IDS = { conifer: [], conifer_snow: [], aspen: [], snowghost: [] };
 atlas.rects.forEach((r, n) => { if (r.clump) CLUMP_IDS[r.clump].push(n); });
 export const KIND = { spruce: 0, fir: 1, aspen: 2, snowghost: 3, pole: 4, sign: 5, gate_red: 6, gate_blue: 7, outcrop: 8, oak: LOOK.oak, snag: LOOK.snag };
@@ -159,6 +159,7 @@ export function makePage(pi, pj) {
       }
       const c = conifer(k), a = aspen(k);
       grassCell(list, i, j, k, h, a);
+      willowCell(list, i, j, k, h, c, a);
       if (c + a < 0.05) continue;
       if (state.RUN_AREA && state.RUN_AREA[k] < EDGE_TREES * 2) continue;   // edge trees stand here instead
       // Up to two trees a cell where the forest is thick. Real Colorado heights (spruce 15-24 m, fir 12-20, aspen 10-15).
@@ -212,6 +213,26 @@ function grassCell(list, i, j, k, h, a) {
       if (inBuilding(x, z, 1) || (patchEdge(x, z) ?? 1) < 0.3) continue;
       const weeds = weedy && s(3) < 0.6, look = weeds ? LOOK.weeds : s(4) < 0.55 ? LOOK.grass_a : LOOK.grass_b;
       list.push({ x, z, y: groundY(x, z) - 0.12, height: weeds ? 0.8 + s(5) * 0.5 : 0.45 + s(5) * 0.45, r: 0, kind: look, look, fill: 1, grass: 1 });
+    }
+  }
+}
+// Willow brush (2027-01-02): low red-brown clumps in a band 1-8 m past the groomed edge, as on the trip photos
+// at Sam's Knob and Long Shot. Scenery like the grass: near layer, nothing to hit. Thins out above 3,300 m.
+const WILLOW_TOP = 3500;
+function willowCell(list, i, j, k, h, c, a) {
+  if (h > WILLOW_TOP || c + a < 0.05) return;
+  const alt = 1 - ease((h - (WILLOW_TOP - 200)) / 200);
+  for (let g = 0; g < 2; g++) {
+    const r = (u) => hash2(i * 7 + g + u * 389, j * 11 - g + u * 263);
+    const x0 = X0 + (i + r(1) - 0.5) * CELL, z0 = Z0 + (j + r(2) - 0.5) * CELL, pe = patchEdge(x0, z0) ?? runDist(k) + (r(7) - 0.5) * 8 - 3;
+    if (pe < 0.5 || pe > 8 || r(3) > 0.85 * alt) continue;
+    const n = 2 + Math.floor(r(8) * 3);
+    for (let q = 0; q < n; q++) {
+      const s = (u) => hash2(i * 19 + g * 7 + q + u * 701, j * 23 - q + u * 157);
+      const x = x0 + (s(1) - 0.5) * 4, z = z0 + (s(2) - 0.5) * 4;
+      if (inBuilding(x, z, 1.5) || (patchEdge(x, z) ?? 1.5) < 1) continue;
+      const big = s(3) < 0.55, look = big ? LOOK.willow_a : LOOK.willow_b;
+      list.push({ x, z, y: groundY(x, z) - 0.15, height: big ? 1.0 + s(4) * 0.6 : 0.6 + s(4) * 0.4, r: 0, kind: look, look, fill: 1, grass: 1 });
     }
   }
 }
