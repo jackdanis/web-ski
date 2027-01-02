@@ -2,9 +2,9 @@
 // Units are metres and seconds; every function here runs inside one fixed physics step (play.js step()).
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 import { state } from './state.js';
-import { BAIL, EDGE, FINISH, G, GRIND, KNEE, LEGS, SKI, SNOW, clamp, ease, physics, wrapAngle } from './config.js';
+import { BAIL, BUMP, EDGE, FINISH, G, GRIND, KNEE, LEGS, SKI, SNOW, clamp, ease, physics, wrapAngle } from './config.js';
 import { groundY, normalFrom, sample } from './world.js';
-import { mogulH, snowUnder } from './snow.js';
+import { bumpH, mogulH, snowUnder } from './snow.js';
 import { RAILS, railY } from './park.js';
 import { startBail } from './collide.js';
 
@@ -23,6 +23,7 @@ export const sk = {
   edgeA: 0, latA: 0, kappa: 0, lean: 0,
   knee: 0, crouch: 0, bodyY: 0,       // moguls: m the legs have stretched to keep the skis down, m her legs are bent
                                       // (+) or stretched (-), and her body's smoothed bump height
+  kick: 0,                            // physics.moguls: m/s this bump is rising faster than her legs can fold
   light: false, ext: 0,               // physics.feel: no weight on her skis, her legs stretched ext m to keep them on the snow
   press: 1, tail: 0, saved: false,    // ...the snow's push on her skis (x her weight), rad her tails have slid out (+ right
                                       // turn), and a jump let go within her legs' reach of landing
@@ -40,7 +41,7 @@ const FRESH = {
   grounded: true, airTime: 0, airMax: 0, popCD: 0, crashed: false, crashT: 0, landT: 0, skid: 0, stopT: 0,
   edge: 0, spin: 0, yawRate: 0, charge: 0, poleP: -1, poleQ: false, grind: null, grindCD: 0, flip: 0, flipRate: 0,
   edgeA: 0, latA: 0, kappa: 0, lean: 0, knee: 0, crouch: 0, bodyY: 0,
-  light: false, ext: 0, press: 1, tail: 0, turned: 0, turnDir: 0, saved: false,
+  kick: 0, light: false, ext: 0, press: 1, tail: 0, turned: 0, turnDir: 0, saved: false,
   pull: 0, swing: 0, slid: 0, lump: 0,
   mode: 'ski', gait: null, stride: 0, slideV: 0, pitch: 0,   // placed anywhere (summit, lift top), she has her skis on
 };
@@ -195,6 +196,14 @@ function groundStep(dt, ctl, feet) {
   let skiRate = sk.kappa * speed;
   // Slow, the skis pivot instead; brake + steer throws them sideways.
   skiRate += sk.steer * SKI.PIVOT / (1 + speed / SKI.PIVOT_V);
+  // moguls: the bump under her, how steep its side is, and how much she is on its top
+  const mog = physics.moguls ? bumpH(sk.pos.x, sk.pos.z) : 0;
+  let side = 0;
+  if (mog > 0) {
+    const E = 0.1, gx = (bumpH(sk.pos.x + E, sk.pos.z) - mog) / E, gz = (bumpH(sk.pos.x, sk.pos.z + E) - mog) / E;
+    side = Math.min(1, Math.hypot(gx, gz) / BUMP.STEEP);
+    skiRate += sk.steer * BUMP.TOP * (1 - side) * Math.min(1, mog / 0.4);
+  }
   const skidTurn = !physics.brake && sk.brake && Math.abs(sk.steer) > 0.2;
   if (skidTurn) skiRate += sk.steer * SKI.SKID_TURN;
   sk.heading = wrapAngle(sk.heading + skiRate * dt);
@@ -237,7 +246,8 @@ function groundStep(dt, ctl, feet) {
     const lat = Math.abs(sk.kappa) * speed * speed;
     const carveCost = (fric / nAcc) * (Math.hypot(nAcc, lat) - nAcc);
     const scrub = FINISH.SCRUB * Math.min(1, speed / FINISH.FULL_V) * Math.abs(sk.tail) / (FINISH.SLIDE * Math.PI / 180);
-    const decel = fric + drag + SKI.SKID * sk.skid * nAcc + brake + carveCost + scrub;
+    const set = BUMP.SET * side * sk.edge * sk.edge * Math.min(1, speed / BUMP.FULL_V);
+    const decel = fric + drag + SKI.SKID * sk.skid * nAcc + brake + carveCost + scrub + set;
     const next = Math.max(0, speed - decel * dt);
     sk.vel.multiplyScalar(next / speed);
     speed = next;
@@ -267,13 +277,23 @@ function groundStep(dt, ctl, feet) {
   // is more than the legs can reach (then she still gets air), and each bump's turn of the snow under her costs speed,
   // as the legs soak it up. Elsewhere crests launch as before. sk.crouch is how far her body sits below its smoothed path.
   nPrev.copy(n);
-  const bumps = !pop && (mogulH(sk.pos.x, sk.pos.z) > 0 || mogulH(sk.prev.x, sk.prev.z) > 0);
+  const bumpAt = physics.moguls ? bumpH : mogulH, m0 = bumpAt(sk.prev.x, sk.prev.z), m = bumpAt(sk.pos.x, sk.pos.z);
+  const bumps = !pop && (m > 0 || m0 > 0);
+  let thrown = 0;
   sk.knee *= Math.exp(-dt / KNEE.T);
-  if (bumps) {
+  if (bumps && physics.moguls) {
+    const rate = (m - m0) / dt, over = rate - BUMP.LEGS;
+    if (over > sk.kick) {
+      const sp = sk.vel.length();
+      sk.vel.multiplyScalar(Math.max(0, 1 - BUMP.KNOCK * (over - sk.kick) / Math.max(sp, 1)));
+      sk.kick = over;
+    }
+    if (rate <= 0) { if (sk.kick > BUMP.THROW[0]) thrown = sk.kick * BUMP.THROW[1]; sk.kick = 0; }
+    gap = 0;                                                    // thrown or not, her legs follow the snow over the top
+  } else if (bumps) {
     const over = gap - keep;
     if (over > 0 && sk.knee - over >= -KNEE.REACH) { sk.knee -= over; gap = 0; }
   }
-  const m = mogulH(sk.pos.x, sk.pos.z);
   sk.bodyY += (m - sk.bodyY) * (1 - Math.exp(-dt / KNEE.T));    // her body rides a smoothed copy of the bumps
   sk.crouch = clamp(m - sk.bodyY, -KNEE.REACH, KNEE.BEND);
   if (feel && !pop && gap > keep && !isJump(feet)) {
@@ -292,11 +312,12 @@ function groundStep(dt, ctl, feet) {
     const push = clamp(1 - sk.vel.dot(n1) / dt / nAcc, 0, 3);       // the snow turning up under her presses harder, falling away less
     sk.press += (push - sk.press) * (1 - Math.exp(-dt / LEGS.PRESS_T));
   }
-  const turned = bumps ? Math.acos(clamp(nPrev.dot(n1), -1, 1)) : 0;
+  const turned = bumps && !physics.moguls ? Math.acos(clamp(nPrev.dot(n1), -1, 1)) : 0;
   sk.vel.addScaledVector(n1, -sk.vel.dot(n1));
   const sp1 = sk.vel.length();
   const soak = 1 - KNEE.SOAK * turned;
   if (sp1 > 1e-6) sk.vel.multiplyScalar(sp * soak / sp1);
+  if (thrown) { sk.vel.y += thrown; takeOff(0, 0); sk.latA = 0; }
 }
 
 // Light: her body flies on while her legs stretch to keep the skis on the snow, turning with what edge they have left.

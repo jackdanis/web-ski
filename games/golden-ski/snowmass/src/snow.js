@@ -6,7 +6,7 @@ import { MAP } from '../data/mountain.js';
 import { RUN_DATA } from '../data/runs.js';
 import { CHOPPED as CHOP, SNOW, ease, physics } from './config.js';
 import { state } from './state.js';
-import { CELL, GROUND_ADD, NX, NZ, X0, Z0, patchEdge, sampleBase, surfaceAt } from './world.js';
+import { CELL, GROUND_ADD, KICKERS, NX, NZ, X0, Z0, kickH, patchEdge, sampleBase, surfaceAt } from './world.js';
 import { camera, scene, terrainMat } from './scene.js';
 import { kickSnowMat } from './lifts.js';
 
@@ -183,6 +183,14 @@ export function mogulH(x, z) {
   }
   const t = Math.min(1, -edge / EDGE_FADE);
   return h * w * t * t * (3 - 2 * t);
+}
+
+// the bumps her legs feel: these and Mick's Gully, which is built with the kickers (world.js)
+const FIELDS = KICKERS.filter((k) => k.size === 'moguls');
+export function bumpH(x, z) {
+  let h = mogulH(x, z);
+  for (const k of FIELDS) if (x > k.bx0 && x < k.bx1 && z > k.bz0 && z < k.bz1) h = Math.max(h, kickH(k, x, z));
+  return h;
 }
 
 const mB = { h: 0, gx: 0, gz: 0 };

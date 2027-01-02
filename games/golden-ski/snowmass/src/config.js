@@ -98,6 +98,18 @@ export const KNEE = {
   T: 0.3,                       // s for them to settle back
   SOAK: 0.15,                   // share of her speed lost per radian the snow under her turns over a bump
 };
+// Moguls (Tab: physics.moguls; Jack 2027-01-02: 1A 2A 3A). Her legs fold and stretch by themselves, but only so fast: a bump
+// that lifts the skis slower than that costs nothing, a faster one knocks speed off her and throws her off its top. So
+// the gaps between bumps are the fast line, and turning against the bumps is the brake.
+export const BUMP = {
+  LEGS: 2.4,                    // m/s her legs can fold...
+  KNOCK: 2,                     // ...and the speed lost per m/s the snow rises faster than that
+  THROW: [0.8, 0.5],            // m/s too fast before a top throws her, and the share of it that lifts her
+  TOP: 2.2,                     // rad/s more her skis swing round on a bump's top, where they touch the least
+  SET: 12,                      // m/s^2 scrubbed by a full edge set against a bump's side...
+  STEEP: 0.35,                  // ...this steep or more...
+  FULL_V: 7,                    // ...less below this speed (m/s), so slow turns don't stall her
+};
 // The carving and jumps (Tab: physics.feel).
 // Her legs decide what is a jump, not a clock. When the snow drops away from under her, the flight is played forward:
 // if the snow stays within her legs' REACH all the way, and she meets it again no harder than a fall of that height,
@@ -185,7 +197,7 @@ export const FOOT = {
   LAND_RUN_T: 0.12,             // ...this long landing into a run, ...
   LAND_HARD_T: 0.35,            // ...and this long (a deep crouch) after a fall
 };
-export const physics = { crashes: false, shapes: false, world: false, feel: true, brake: true, chop: true };
+export const physics = { crashes: false, shapes: false, world: false, feel: true, brake: true, chop: true, moguls: false };
 // ---------- Collision shapes and bails ----------
 // Goldie is a capsule (hits walls and boxes) on a thin ski plate (meets the snow). A square hit, a sideways landing
 // or a huge drop bails her: both shapes become one flat box that tumbles until it settles. Off by default (Tab: Crashes).

@@ -14,7 +14,7 @@ Sunnyside. What's in the game and what comes next is in the
   On phones, drag to steer, swipe down to pole, swipe up to brake. M or a two-finger tap opens the map.
   On a controller, the left stick steers, tucks (forward) and brakes (back), and spins and flips her in the air; the right
   trigger loads and jumps, A poles, Y uses what is in reach (or takes her skis off), View opens the map, the right stick looks around.
-- Tab menu (three-finger tap on phones), for testing: Freecam, Crashes (off by default), New braking (on by default), Chopped snow (on by default), New carving and jumps (on by default), collision shapes, Sound, speed
+- Tab menu (three-finger tap on phones), for testing: Freecam, Crashes (off by default), New braking (on by default), Chopped snow (on by default), New moguls (off by default), New carving and jumps (on by default), collision shapes, Sound, speed
   readout (mph and frame rate), perf stats, pixel look, detailed runs (2 m), Noon / Golden hour / Night / Storm, and
   a start at the top or bottom of any lift.
 
