@@ -60,7 +60,7 @@ No build step: `index.html` loads `src/main.js` as a module and three.js comes f
 | `assets/models/` | The Elk Camp restaurant model and texture |
 | `data/mountain.js` | Terrain, forest, lifts and run lines (10 m) |
 | `data/objects.js` | The object catalog: each type's look, size, reaction, weight and use, and where every one stands |
-| `data/site_ullrhof.js`, `data/site_elk_camp.js` | Real ground shape round Ullrhof and the Elk Camp gondola top from the 2024 laser scan, for their shaped sites in `world.js` (`tools/sites/site.py`) |
+| `data/site_ullrhof.js`, `data/site_elk_camp.js`, `data/site_elk_top.js` | Real ground shape round Ullrhof, the Elk Camp gondola top and the lodge at the top of Elk Camp from the 2024 laser scan, for their shaped sites in `world.js` (`tools/sites/site.py`) |
 | `data/runs.js`, `data/runs/` | Run index, edge trees, signs, stand-in blocks; 2 m run tiles fetched by distance |
 
 The files load in the order of the list in `src/` above (each file imports the one before it), the same order the

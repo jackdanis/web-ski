@@ -588,6 +588,60 @@ export function addMapStand(b) {
   solidBox(x, z, yaw, w >= l ? bw + 1 : 0.8, w >= l ? 0.8 : bw + 1, bot, by + bh + 1, 'trail map');
 }
 
+// Top of Elk Camp lodge (Jack's Dec 2026 photos, gps/20261228_1413xx; outline and heading from the satellite): one low
+// storey of dark horizontal siding under a deep flat roof with a tan wood soffit. The south front is a porch on tan
+// posts, tan wood on its west half and big glass on its east half; a covered, railed deck runs along the east side
+// on posts, where the ground falls away. North and west sides are estimates (no photo).
+const ET = { dark: [0.55, 0.55, 0.58], tan: [1.5, 1.6, 1.45], post: [0.78, 0.6, 0.38], black: [0.13, 0.13, 0.15], glass: [0.85, 0.95, 1.1], rail: [0.1, 0.1, 0.11] };
+export function addElkTopLodge(b) {
+  const { x, z, yaw, w: W, l: L, bot } = b, M = placeM(x, bot, z, yaw), P = [], add = (g, c, tile = -1) => P.push(part(g, c, M, tile));
+  const at = (u, v) => new THREE.Vector3(u, 0, v).applyMatrix4(M), gy = (u, v) => { const p = at(u, v); return groundY(p.x, p.z) - bot; };
+  const fy = Math.max(gy(-W / 4, L / 2 + 1), gy(W / 4, L / 2 + 1)) + 0.1, H = 3.4, PORCH = 2.6, DECK = 1.8;      // floor at the snow in front
+  const x0 = -W / 2 + 0.2, x1 = W / 2 - DECK, z0 = -L / 2 + 0.2, z1 = L / 2 - PORCH, xc = (x0 + x1) / 2, zc = (z0 + z1) / 2;
+  add(BOX(x1 - x0, fy + H, z1 - z0, xc, 0, zc), ET.dark, TILES.boards);
+  // south front: tan wood on the west half with a door and two small windows, a wide window on the dark east half
+  add(BOX(6.2, H - 0.1, 0.1, x0 + 3.1, fy, z1 + 0.05), ET.tan, TILES.siding);
+  const pane = (g) => P.push(win(g, M, ET.glass, TILES.pane));
+  pane(BOX(1.0, 2.1, 0.1, x0 + 1.2, fy, z1 + 0.14));
+  for (const u of [2.8, 4.6]) pane(BOX(0.9, 1.1, 0.1, x0 + u, fy + 1.1, z1 + 0.14));
+  pane(BOX(3.0, 2.0, 0.1, x1 - 2.3, fy + 0.5, z1 + 0.09));
+  // east wall to the deck: a door at the corner and a row of tall windows; one window band on the west
+  pane(BOX(0.1, 2.1, 1.1, x1 + 0.09, fy, z1 - 1.2));
+  for (let k = 0; k < 4; k++) pane(BOX(0.1, 2.0, 2.2, x1 + 0.09, fy + 0.5, z1 - 4.2 - k * 2.9));
+  for (const v of [-3, 2]) pane(BOX(0.1, 1.0, 2.4, x0 - 0.09, fy + 1.4, zc + v));
+  // flat roof: tan soffit, black fascia, snow
+  add(BOX(W + 0.6, 0.1, L + 0.6, 0, fy + H, 0), ET.tan, TILES.siding);
+  add(BOX(W + 0.6, 0.4, L + 0.6, 0, fy + H + 0.1, 0), ET.black);
+  add(BOX(W + 0.3, 0.4, L + 0.3, 0, fy + H + 0.5, 0), [1, 1, 1], TILES.roofSnow);
+  // porch boards and the east deck on dark posts, tan posts under the roof edge, black rail along the deck
+  add(BOX(W, 0.15, PORCH, 0, fy - 0.15, L / 2 - PORCH / 2), [1, 1, 1], TILES.deck);
+  add(BOX(W - 0.4, fy - 0.15, PORCH - 0.2, 0, 0, L / 2 - PORCH / 2), ET.dark, TILES.boards);      // skirt under the porch where the snow falls away
+  add(BOX(DECK, 0.15, L - PORCH, W / 2 - DECK / 2, fy - 0.15, -PORCH / 2), [1, 1, 1], TILES.deck);
+  const ex = W / 2 - 0.15, sz = L / 2 - 0.15;
+  for (let k = 0; k <= 4; k++) add(BOX(0.24, H, 0.24, -ex + 2 * ex * k / 4, fy, sz), ET.post);
+  for (let k = 1; k <= 5; k++) {
+    const v = sz - (2 * sz) * k / 5;
+    add(BOX(0.24, H, 0.24, ex, fy, v), ET.post);
+    add(BOX(0.22, fy, 0.22, ex, 0, v), ET.black);
+  }
+  add(BOX(0.08, 0.08, L - PORCH, ex, fy + 1.05, -PORCH / 2), ET.rail);
+  add(BOX(DECK, 0.08, 0.08, W / 2 - DECK / 2, fy + 1.05, -sz), ET.rail);
+  for (let k = 0; k <= 10; k++) add(BOX(0.05, 1.05, 0.05, ex, fy, z1 - (z1 + sz) * k / 10), ET.rail);
+  bucket(STAND_INS, x, z, ...P);
+  { const c = at(xc, zc); solidBox(c.x, c.z, yaw, x1 - x0, z1 - z0, bot, fy + H + 0.9, 'hut'); }
+  { const c = at(W / 2 - DECK / 2, -PORCH / 2); solidBox(c.x, c.z, yaw, DECK, L - PORCH, bot, fy, 'hut'); }
+}
+// The black shed in front of that lodge: black horizontal siding, a snowy gable roof with its end
+// facing south toward the lift's unload area (read from the photos; the mapped outline is too small to give a heading).
+export function addElkTopShed(b) {
+  const { x, z, bot } = b, ry = 10 * Math.PI / 180, M = placeM(x, bot, z, ry), dy = groundY(x, z) - bot, SW = 5.2, SL = 6.0, SH = 2.5;
+  bucket(STAND_INS, x, z,
+    part(BOX(SW, dy + SH, SL), ET.dark, M, TILES.boards),
+    part(gable(SW + 0.5, SL + 0.5, 1.7).translate(0, dy + SH, 0), ET.black, M),
+    part(gable(SW + 0.3, SL + 0.3, 1.7).translate(0, dy + SH + 0.28, 0), SNOWCAP, M));
+  solidBox(x, z, ry, SW, SL, bot, dy + SH + 1.7, 'hut');
+}
+
 // Lizard Lodge (batch 5 pin 2, ref in references/buildings/scooper-base/lizard-lodge.png): the kids' cabin at the
 // bottom of Scooper. Tan board-and-batten walls over a band of stacked logs, red-brown trim and roof, and on the run
 // side a gabled porch on two peeled log posts with the blue LIZARD LODGE sign and a green door.

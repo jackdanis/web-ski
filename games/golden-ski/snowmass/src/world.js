@@ -5,6 +5,7 @@ import { RUN_DATA } from '../data/runs.js';
 import { RED } from '../data/redrock.js';
 import { SITE_ULLRHOF } from '../data/site_ullrhof.js';
 import { SITE_ELK_CAMP } from '../data/site_elk_camp.js';
+import { SITE_ELK_TOP } from '../data/site_elk_top.js';
 import { state } from './state.js';
 import { EDGE_MARGIN, SNOW, cellKey, clamp, ease } from './config.js';
 
@@ -136,6 +137,9 @@ export const ULLRHOF_PAD = addPad(450.3, -3131.0, -15 * Math.PI / 180, -34, 20, 
 // Elk Camp gondola top (see gondolaStation in buildings.js): the real level bench the terminal and its two buildings
 // stand on, with the drop behind them to the north and east. Origin at the gondola's top point, v along the line.
 export const ELK_CAMP_PAD = addPad(2850.1, -2885.1, 20.403 * Math.PI / 180, -44, 52, -46, 42, 20, SITE_ELK_CAMP);
+// Top of Elk Camp lodge (addElkTopLodge in buildings.js): the real forecourt, level across the lodge's front, and the
+// drop under its east deck. Origin at the lodge's mapped block, v toward its front.
+addPad(3581.2, -853.5, 17.8 * Math.PI / 180, -12, 18, -14, 22, 10, SITE_ELK_TOP);
 // Stations sit on a flat deck that eases back to the natural ground across an apron, so you can ski on and off.
 export const STATIONS = [];
 export const stB = { h: 0, gx: 0, gz: 0 };
