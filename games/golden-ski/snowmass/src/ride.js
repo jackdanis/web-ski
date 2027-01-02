@@ -73,7 +73,11 @@ export const ringMat = new THREE.ShaderMaterial({
     }`,
 });
 for (const R of RIDES) {
-  const m = new THREE.Mesh(new THREE.PlaneGeometry((RING_R + 0.8) * 2, (RING_R + 0.8) * 2).rotateX(-Math.PI / 2), ringMat);
+  const W = (RING_R + 0.8) * 2, n = R.cabin ? 6 : 1;
+  const geo = new THREE.PlaneGeometry(W, W, n, n).rotateX(-Math.PI / 2), p = geo.attributes.position;
+  // a gondola's ring lies on sloping snow, not a flat deck: follow it
+  if (R.cabin) for (let i = 0; i < p.count; i++) p.setY(i, groundY(R.ring.x + p.getX(i), R.ring.z + p.getZ(i)) - R.ring.y);
+  const m = new THREE.Mesh(geo, ringMat);
   m.position.set(R.ring.x, R.ring.y + 0.12, R.ring.z);
   m.renderOrder = 2;
   scene.add(m);
