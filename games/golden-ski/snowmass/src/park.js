@@ -68,10 +68,18 @@ const BERM = { pts: [[550, -3385], [556, -3430], [545, -3470], [532, -3492]], h:
 // then down toward the large kicker. over: the bank point above the culvert; top: half width of the bank's flat top;
 // side: m the bank's sides drop per m
 const BANK = { pts: [[505, -3478], [504, -3510], [505.5, -3542], [505, -3592]], over: 2, top: 8, side: 0.5 };
-// along Lunchline; m of snow over the crown; half: m from c to each portal (the deck is about 10 m wide across
-// Lunchline on the satellite image); beyond the portals the bank is cut back from the road in snow slopes of 'cut' m
-// per m, so each portal shows a stone headwall
-const CULVERT = { c: [505.5, -3542], ax: [-0.625, -0.781], r: 4, a0: -5, a1: 5, half: 5, cover: 2.5, cut: 0.9 };
+// along Lunchline; m of snow over the crown; half: m along Lunchline from c to each portal at the tunnel's middle;
+// beyond the portals the bank is cut back from the road in snow slopes of 'cut' m per m, so each portal shows a stone
+// headwall. The park crosses Lunchline at a slant, so the portals are skewed to run along the bank (the headwalls and
+// their railings follow the park's line, as on the real bridge): a portal's distance along Lunchline changes by skew
+// m per m across it
+const CULVERT = { c: [505.5, -3542], ax: [-0.625, -0.781], r: 4, half: 7, cover: 2.5, cut: 0.9, skew: 0 };
+{
+  const C = CULVERT, [p, q] = [BANK.pts[BANK.over - 1], BANK.pts[BANK.over + 1]], l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+  const dx = (q[0] - p[0]) / l, dz = (q[1] - p[1]) / l, along = dx * C.ax[0] + dz * C.ax[1], across = dz * C.ax[0] - dx * C.ax[1];
+  C.skew = along / across;
+  C.a0 = -C.half - Math.abs(C.skew) * C.r; C.a1 = C.half + Math.abs(C.skew) * C.r;     // the tunnel's reach along its axis
+}
 
 // nearest point on a polyline: s along it, d away
 function polyline(pts) {
@@ -115,8 +123,16 @@ function capY(x, z) {
   const arch = base(C.c[0] + C.ax[0] * a, C.c[1] + C.ax[1] * a) - 0.3 + Math.sqrt(Math.max(0, C.r * C.r - t * t));
   return Math.max(bankY(x, z), arch + 0.2);
 }
-// a point in the bridge's frame: a along Lunchline from c, t across it
-const culvAT = (x, z) => { const dx = x - CULVERT.c[0], dz = z - CULVERT.c[1]; return [dx * CULVERT.ax[0] + dz * CULVERT.ax[1], dz * CULVERT.ax[0] - dx * CULVERT.ax[1]]; };
+// a point in the bridge's frame: a along Lunchline from c, less the portals' skew, so the portals sit at a = ±half; t
+// across it
+const culvAT = (x, z) => {
+  const dx = x - CULVERT.c[0], dz = z - CULVERT.c[1], t = dz * CULVERT.ax[0] - dx * CULVERT.ax[1];
+  return [dx * CULVERT.ax[0] + dz * CULVERT.ax[1] - t * CULVERT.skew, t];
+};
+// world x, z of a point in that frame
+const culvXZ = (a, t) => { const C = CULVERT, A = a + t * C.skew; return [C.c[0] + C.ax[0] * A - C.ax[1] * t, C.c[1] + C.ax[1] * A + C.ax[0] * t]; };
+// the natural ground on the tunnel's axis, level with a point at t across
+const axisY = (a, t) => { const C = CULVERT, A = a + t * C.skew; return base(C.c[0] + C.ax[0] * A, C.c[1] + C.ax[1] * A); };
 // the most snow the bank may hold over the natural ground beyond the portals: Lunchline's road stays open, with snow
 // slopes rising from its edges
 function cutH(x, z) {
@@ -125,8 +141,8 @@ function cutH(x, z) {
 }
 // under the arch
 function inCulvert(x, z) {
-  const dx = x - CULVERT.c[0], dz = z - CULVERT.c[1], a = dx * CULVERT.ax[0] + dz * CULVERT.ax[1], t = dz * CULVERT.ax[0] - dx * CULVERT.ax[1];
-  return a >= CULVERT.a0 && a <= CULVERT.a1 && Math.abs(t) < CULVERT.r;
+  const [a, t] = culvAT(x, z);
+  return Math.abs(a) <= CULVERT.half && Math.abs(t) < CULVERT.r;
 }
 
 // ---------- snow shapes ----------
@@ -268,16 +284,35 @@ function beam(a, b, w, h, col, o) {
   return part(new THREE.BoxGeometry(len, h, w), col, M);
 }
 const along = (t, u, v, dy = 0) => [t.x + t.fx * u - t.fz * v, topY(t, u, v) + dy, t.z + t.fz * u + t.fx * v];
+// unit normal of a portal's line in plan, pointing out of the deck
+function portalNormal(sg) {
+  const [x0, z0] = culvXZ(sg * CULVERT.half, -1), [x1, z1] = culvXZ(sg * CULVERT.half, 1), l = Math.hypot(x1 - x0, z1 - z0);
+  let nx = -(z1 - z0) / l, nz = (x1 - x0) / l;
+  if (nx * CULVERT.ax[0] * sg + nz * CULVERT.ax[1] * sg < 0) { nx = -nx; nz = -nz; }
+  return [nx, nz];
+}
+// the railings as bridge walls, in pieces along each portal's line, rebuilt with the mesh
+const RAIL_H = 1.1, railBoxes = [];
+function railSolids(sg, TW, top, pt) {
+  for (let i = railBoxes.length - 1; i >= 0; i--) if (railBoxes[i].sg === sg) { SOLIDS.splice(SOLIDS.indexOf(railBoxes[i]), 1); railBoxes.splice(i, 1); }
+  const n = Math.max(2, Math.round(TW)), dt = 2 * TW / n;
+  for (let i = 0; i < n; i++) {
+    const t0 = -TW + i * dt, t1 = t0 + dt, p = pt(t0, top(t0), -0.25), q = pt(t1, top(t1), -0.25);
+    const lo = Math.min(p[1], q[1]), hi = Math.max(p[1], q[1]) + RAIL_H, yaw = Math.atan2(q[0] - p[0], q[2] - p[2]);
+    const w = { x: (p[0] + q[0]) / 2, z: (p[2] + q[2]) / 2, y: (lo + hi) / 2, hx: 0.1, hy: (hi - lo) / 2, hz: Math.hypot(q[0] - p[0], q[2] - p[2]) / 2 + 0.05, c: Math.cos(yaw), s: Math.sin(yaw), what: 'bridge wall', sg };
+    railBoxes.push(w); SOLIDS.push(w);
+  }
+}
 function buildMesh() {
   const o = [CULVERT.c[0], bank.yC, CULVERT.c[1]], P = [], C = CULVERT, SEG = 16, STEP = 0.5;
   // the tunnel: a smooth concrete half circle on the snow along its axis, seen from both sides
-  for (let a = C.a0; a < C.a1 - 1e-6; a += STEP) {
+  for (let a = -C.half; a < C.half - 1e-6; a += STEP) {
     const pos = [];
     const ring = (aa) => {
-      const cx = C.c[0] + C.ax[0] * aa, cz = C.c[1] + C.ax[1] * aa, y = base(cx, cz) - 0.3, R = [];
+      const R = [];
       for (let k = 0; k <= SEG; k++) {
-        const th = Math.PI * k / SEG, t = C.r * Math.cos(th);
-        R.push([cx - C.ax[1] * t - o[0], y + C.r * Math.sin(th) - o[1], cz + C.ax[0] * t - o[2]]);
+        const th = Math.PI * k / SEG, t = C.r * Math.cos(th), [x, z] = culvXZ(aa, t);
+        R.push([x - o[0], axisY(aa, t) - 0.3 + C.r * Math.sin(th) - o[1], z - o[2]]);
       }
       return R;
     };
@@ -292,13 +327,12 @@ function buildMesh() {
   }
   // the snow packed over it: the bank's surface, never below the arch
   const at = (a, t) => {
-    const cx = C.c[0] + C.ax[0] * a, cz = C.c[1] + C.ax[1] * a, x = cx - C.ax[1] * t, z = cz + C.ax[0] * t;
-    const arch = base(cx, cz) - 0.3 + Math.sqrt(Math.max(0, C.r * C.r - t * t));
+    const [x, z] = culvXZ(a, t), arch = axisY(a, t) - 0.3 + Math.sqrt(Math.max(0, C.r * C.r - t * t));
     return [x - o[0], capY(x, z) + 0.05 - o[1], z - o[2], arch - o[1]];
   };
   // a little wider than the arch so it laps over the stepped edge of the bank's snow grid
   const W = C.r + 0.75, cap = [], N = Math.round(2 * W / STEP);
-  for (let a = C.a0; a < C.a1 - 1e-6; a += STEP) for (let k = 0; k < N; k++) {
+  for (let a = -C.half; a < C.half - 1e-6; a += STEP) for (let k = 0; k < N; k++) {
     const t0 = -W + k * STEP, p = at(a, t0), q = at(a + STEP, t0), r = at(a + STEP, t0 + STEP), t = at(a, t0 + STEP);
     cap.push(...p.slice(0, 3), ...r.slice(0, 3), ...q.slice(0, 3), ...p.slice(0, 3), ...t.slice(0, 3), ...r.slice(0, 3));
     cap.push(...p.slice(0, 3), ...q.slice(0, 3), ...r.slice(0, 3), ...p.slice(0, 3), ...r.slice(0, 3), ...t.slice(0, 3));
@@ -309,12 +343,12 @@ function buildMesh() {
   // each portal: a grey stone headwall up to the snow on the deck and the bank beside it, a light concrete ring round
   // the arch, a dark railing along the deck's edge
   for (const sg of [-1, 1]) {
-    const a = sg * C.half, cx = C.c[0] + C.ax[0] * a, cz = C.c[1] + C.ax[1] * a;
-    const pt = (t, y, out = 0) => [cx - C.ax[1] * t + C.ax[0] * sg * out, y, cz + C.ax[0] * t + C.ax[1] * sg * out];
-    const gy = (t) => base(cx - C.ax[1] * t, cz + C.ax[0] * t);
-    const arch = (t) => base(cx, cz) - 0.3 + Math.sqrt(Math.max(0, C.r * C.r - t * t));
+    const a = sg * C.half, nrm = portalNormal(sg);
+    const pt = (t, y, out = 0) => { const [x, z] = culvXZ(a, t); return [x + nrm[0] * out, y, z + nrm[1] * out]; };
+    const gy = (t) => { const [x, z] = culvXZ(a, t); return base(x, z); };
+    const arch = (t) => axisY(a, t) - 0.3 + Math.sqrt(Math.max(0, C.r * C.r - t * t));
     // the wall's top: the snow just inside the portal, plus a low parapet; it runs out where the bank is down to the cut
-    const snowAt = (t) => { const x = cx - C.ax[1] * t, z = cz + C.ax[0] * t; return Math.abs(t) < C.r + 0.75 ? capY(x, z) : bankY(x, z); };
+    const snowAt = (t) => { const [x, z] = culvXZ(a, t); return Math.abs(t) < C.r + 0.75 ? capY(x, z) : bankY(x, z); };
     const over = (t) => snowAt(t) - gy(t) - Math.max(0, Math.abs(t) - (C.r + 0.5)) * C.cut;
     let TW = C.r + 0.5;
     while (TW < 30 && Math.max(over(TW + 0.5), over(-TW - 0.5)) > 0.2) TW += 0.5;
@@ -329,19 +363,19 @@ function buildMesh() {
       P.push(sheet(1, (u) => pt(t0 + 0.5 * u, top(t0 + 0.5 * u), 0.02), (u) => pt(t0 + 0.5 * u, top(t0 + 0.5 * u), -TH), STONE, o, TILES.stone));
     }
     // the ring round the arch, a little proud of the stone
-    const RING = 0.45, ringPt = (th, rr) => pt(rr * Math.cos(th), base(cx, cz) - 0.3 + rr * Math.sin(th), 0.1);
+    const RING = 0.45, ringPt = (th, rr) => pt(rr * Math.cos(th), axisY(a, rr * Math.cos(th)) - 0.3 + rr * Math.sin(th), 0.1);
     P.push(sheet(SEG * 2, (u) => ringPt(Math.PI * u, C.r), (u) => ringPt(Math.PI * u, C.r + RING), ARCH, o));
-    // railing along the deck: posts every 1.6 m, a top rail and a mid rail, where the wall stands over 1 m above the snow
-    // in front of it
-    const RT = C.r + 3.5;
-    for (let t = -RT; t <= RT + 1e-6; t += 1.6) {
+    // railing along the deck's edge, the headwall's whole length: posts about every 1.6 m, a top rail and a mid rail; solid
+    // (railSolids), so a skier on the deck can't go over the edge
+    const RT = TW, PS = 1.6 / Math.hypot(1, C.skew);
+    for (let t = -RT; t <= RT + 1e-6; t += PS) {
       const y = top(t), b = pt(t, y, -0.25);
       P.push(beam(b, [b[0], y + 1.1, b[2]], 0.08, 0.08, RAILING, o));
     }
-    for (const h of [1.05, 0.55]) for (let t = -RT; t < RT - 1e-6; t += 0.8) {
-      P.push(beam(pt(t, top(t) + h, -0.25), pt(t + 0.8, top(t + 0.8) + h, -0.25), 0.06, 0.06, RAILING, o));
+    for (const h of [1.05, 0.55]) for (let t = -RT; t < RT - 1e-6; t += PS / 2) {
+      P.push(beam(pt(t, top(t) + h, -0.25), pt(t + PS / 2, top(t + PS / 2) + h, -0.25), 0.06, 0.06, RAILING, o));
     }
-    C['tw' + sg] = TW;
+    railSolids(sg, TW, top, pt);
   }
   // boxes and the wall: one smooth top, sides down into the snow (no steps); rails and tubes: a gold bar on gold posts
   for (const r of JIBS) {
@@ -391,20 +425,22 @@ function buildMesh() {
 // the culvert's sides keep Lunchline skiers inside it, in short pieces along the axis
 const culvertWalls = [];
 {
-  const C = CULVERT, yaw = Math.atan2(C.ax[1], C.ax[0]), n = Math.round((C.a1 - C.a0) / 2), hx = (C.a1 - C.a0) / n / 2;
+  // hz runs along the box's yaw (atan2 of x over z), hx across it
+  const C = CULVERT, yaw = Math.atan2(C.ax[0], C.ax[1]), n = Math.round(C.half), hz = C.half / n;
   for (const sg of [-1, 1]) for (let i = 0; i < n; i++) {
-    const a = C.a0 + (2 * i + 1) * hx, t = sg * (C.r - 0.3);
-    const w = { x: C.c[0] + C.ax[0] * a - C.ax[1] * t, z: C.c[1] + C.ax[1] * a + C.ax[0] * t, y: 0, hx, hy: 1.2, hz: 0.15, c: Math.cos(yaw), s: Math.sin(yaw), what: 'culvert' };
+    const t = sg * (C.r - 0.3), [x, z] = culvXZ(-C.half + (2 * i + 1) * hz, t);
+    const w = { x, z, y: 0, hx: 0.15, hy: 1.2, hz, c: Math.cos(yaw), s: Math.sin(yaw), what: 'culvert' };
     culvertWalls.push(w);
     SOLIDS.push(w);
   }
 }
 // the headwalls beside each arch
 {
-  const C = CULVERT, yaw = Math.atan2(C.ax[1], C.ax[0]);
+  const C = CULVERT;
   for (const sg of [-1, 1]) for (const side of [-1, 1]) {
-    const a = sg * (C.half + 0.3), t = side * (C.r + 2.5);
-    const w = { x: C.c[0] + C.ax[0] * a - C.ax[1] * t, z: C.c[1] + C.ax[1] * a + C.ax[0] * t, y: 0, hx: 0.35, hy: 2, hz: 2.5, c: Math.cos(yaw), s: Math.sin(yaw), what: 'bridge', yOff: 1.5 };
+    const [x0, z0] = culvXZ(sg * C.half, side * C.r), [x1, z1] = culvXZ(sg * C.half, side * (C.r + 5)), yaw = Math.atan2(x1 - x0, z1 - z0);
+    const nrm = portalNormal(sg), x = (x0 + x1) / 2 + nrm[0] * 0.35, z = (z0 + z1) / 2 + nrm[1] * 0.35;
+    const w = { x, z, y: 0, hx: 0.35, hy: 2, hz: Math.hypot(x1 - x0, z1 - z0) / 2, c: Math.cos(yaw), s: Math.sin(yaw), what: 'bridge', yOff: 1.5 };
     culvertWalls.push(w); SOLIDS.push(w);
   }
 }
