@@ -8,6 +8,16 @@ export const G = 9.81;
 export const SNOW = {
   groomed: { friction: 0.04, grip: 1.15 },
   powder: { friction: 0.13, grip: 0.75 },
+  chopped: { friction: 0.07, grip: 0.95 },
+};
+// Chopped snow (Tab: physics.chop): runs groomed only now and then, and the rough rim of every groomed run. Its lumps
+// make her grip come and go: she chatters at speed and settles when she slows.
+export const CHOPPED = {
+  LUMP: 1.3,                    // m between lumps
+  UNEVEN: 0.3,                  // share of her grip that comes and goes, at FULL_V and up
+  FULL_V: 20,                   // m/s
+  RIM: 3,                       // m inside a groomed edge where the rough rim starts
+  SHAKE: 0.025,                 // m her body is shaken up and down, as drawn
 };
 export const PUSH = 3.5;               // m/s push off at the summit and after a wipeout
 export const STOP_TIME = 3;            // s stalled on flat ground before the trip back up
@@ -174,7 +184,7 @@ export const FOOT = {
   LAND_RUN_T: 0.12,             // ...this long landing into a run, ...
   LAND_HARD_T: 0.35,            // ...and this long (a deep crouch) after a fall
 };
-export const physics = { crashes: false, shapes: false, world: false, feel: true, brake: true };
+export const physics = { crashes: false, shapes: false, world: false, feel: true, brake: true, chop: false };
 // ---------- Collision shapes and bails ----------
 // Goldie is a capsule (hits walls and boxes) on a thin ski plate (meets the snow). A square hit, a sideways landing
 // or a huge drop bails her: both shapes become one flat box that tumbles until it settles. Off by default (Tab: Crashes).

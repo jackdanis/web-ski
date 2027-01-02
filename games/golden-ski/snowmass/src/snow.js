@@ -1,12 +1,12 @@
 // Each run's snow. Runs that are never groomed have thick snow and real moguls, added to the ground in sample() and
-// drawn as snow tiles near the camera; runs groomed only now and then are chopped, a look only.
+// drawn as snow tiles near the camera; runs groomed only now and then are chopped (chopAt).
 // The 10 m grid takes the snow of the nearest run line.
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 import { MAP } from '../data/mountain.js';
 import { RUN_DATA } from '../data/runs.js';
-import { ease } from './config.js';
+import { CHOPPED as CHOP, SNOW, ease, physics } from './config.js';
 import { state } from './state.js';
-import { CELL, GROUND_ADD, NX, NZ, X0, Z0, patchEdge, sampleBase } from './world.js';
+import { CELL, GROUND_ADD, NX, NZ, X0, Z0, patchEdge, sampleBase, surfaceAt } from './world.js';
 import { camera, scene, terrainMat } from './scene.js';
 import { kickSnowMat } from './lifts.js';
 
@@ -95,6 +95,24 @@ const hash = (a, b, s) => {
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 };
+// how chopped the snow is at a point (0..1): the chopped runs, and the rough rim inside every groomed edge
+export function chopAt(x, z) {
+  const e = patchEdge(x, z);
+  if (!physics.chop || e === undefined || e > 0) return 0;
+  return Math.max(snowWeight(x, z, 2), e > -CHOP.RIM ? ease(1 + e / CHOP.RIM) : 0);
+}
+// the snow under her: how it drags and grips, and how hard its lumps shake her right now (-1..1)
+const under = { friction: 0, grip: 0, lump: 0 };
+export function snowUnder(x, z, speed) {
+  const s = surfaceAt(x, z), c = chopAt(x, z), P = SNOW.chopped;
+  if (!c) return Object.assign(under, s, { lump: 0 });
+  const fx = x / CHOP.LUMP, fz = z / CHOP.LUMP, i = Math.floor(fx), j = Math.floor(fz), u = ease(fx - i), v = ease(fz - j);
+  const n = (hash(i, j, 20) * (1 - u) + hash(i + 1, j, 20) * u) * (1 - v) + (hash(i, j + 1, 20) * (1 - u) + hash(i + 1, j + 1, 20) * u) * v;
+  under.lump = (2 * n - 1) * c * Math.min(1, speed / CHOP.FULL_V);
+  under.friction = s.friction + (P.friction - s.friction) * c;
+  under.grip = (s.grip + (P.grip - s.grip) * c) * (1 + CHOP.UNEVEN * under.lump);
+  return under;
+}
 // each patch's frame: fall line averaged over its middle
 {
   const b = { h: 0, gx: 0, gz: 0 };
@@ -228,6 +246,7 @@ function buildTile(t, step) {
 // the 2 m run tiles cover some of it (they only lie on runs, so check more than the middle)
 const loaded = (t) => [[0.5, 0.5], [0.1, 0.1], [0.9, 0.1], [0.1, 0.9], [0.9, 0.9]].some(([a, b]) => patchEdge(t.x + a * TILE, t.z + b * TILE) !== undefined);
 export function updateMoguls() {
+  terrainMat.uniforms.uChop.value = physics.chop ? CHOP.RIM : 0;
   const cx = camera.position.x, cz = camera.position.z;
   let built = 0;
   const most = state.workAll ? Infinity : PER_FRAME;          // all at once when the camera jumps

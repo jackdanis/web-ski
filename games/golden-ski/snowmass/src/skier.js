@@ -3,8 +3,8 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 import { state } from './state.js';
 import { BAIL, EDGE, FINISH, G, GRIND, KNEE, LEGS, SKI, SNOW, clamp, ease, physics, wrapAngle } from './config.js';
-import { groundY, normalFrom, sample, surfaceAt } from './world.js';
-import { mogulH } from './snow.js';
+import { groundY, normalFrom, sample } from './world.js';
+import { mogulH, snowUnder } from './snow.js';
 import { RAILS, railY } from './park.js';
 import { startBail } from './collide.js';
 
@@ -28,6 +28,7 @@ export const sk = {
                                       // turn), and a jump let go within her legs' reach of landing
   pull: 0, swing: 0, side: 1,         // physics.brake: how hard she brakes (0..1), rad her skis are thrown from her way (+ right),
   slid: 0, bites: 0,                  // and to which side; how far through a bite the edges are (0..1), and bites so far
+  lump: 0,                            // physics.chop: how hard the lumps in chopped snow shake her right now (-1..1)
   gait: null, stride: 0, slideV: 0,   // on foot: 'walk' | 'run' | 'sprint' (null standing), where her legs are in a
                                       // stride (0..1), and m/s sliding down snow too steep to stand on
   pitch: 0,                           // on foot: her drawn lean forward (rad), as she speeds up (+) or slows (-)
@@ -39,7 +40,7 @@ const FRESH = {
   edge: 0, spin: 0, yawRate: 0, charge: 0, poleP: -1, poleQ: false, grind: null, grindCD: 0, flip: 0, flipRate: 0,
   edgeA: 0, latA: 0, kappa: 0, lean: 0, knee: 0, crouch: 0, bodyY: 0,
   light: false, ext: 0, press: 1, tail: 0, saved: false,
-  pull: 0, swing: 0, slid: 0,
+  pull: 0, swing: 0, slid: 0, lump: 0,
   mode: 'ski', gait: null, stride: 0, slideV: 0, pitch: 0,   // placed anywhere (summit, lift top), she has her skis on
 };
 export const UP = new THREE.Vector3(0, 1, 0);
@@ -165,7 +166,8 @@ function brakeStep(dt, speed, grip) {
 function groundStep(dt, ctl, feet) {
   const s0 = sample(sk.pos.x, sk.pos.z, undefined, feet);
   const n = normalFrom(s0, tmpN);
-  const surf = surfaceAt(sk.pos.x, sk.pos.z);
+  const surf = snowUnder(sk.pos.x, sk.pos.z, sk.vel.length());
+  sk.lump = surf.lump;
   const nAcc = G * n.y;
   const feel = physics.feel;
   // weight on her skis: none once the snow falls away, her legs keeping some edge until they are fully stretched

@@ -269,6 +269,7 @@ export const terrainMat = new THREE.ShaderMaterial({
     uPMask: { value: new THREE.DataTexture(new Uint8Array(4), 1, 1) }, uPMin: { value: new THREE.Vector2() }, uPSize: { value: new THREE.Vector2(1, 1) },
     uPOn: { value: 0 }, uPFar: { value: 0 },
     // each run's snow (snow.js) on the 10 m grid: red bumps, green chopped
+    uChop: { value: 0 },                                  // m of chopped rim inside the groomed edges (CHOPPED.RIM)
     uSnowT: { value: new THREE.DataTexture(new Uint8Array(4), 1, 1) }, uSnowG: { value: new THREE.Vector4(X0 - CELL / 2, Z0 - CELL / 2, NX * CELL, NZ * CELL) },
     // what grows on the hills past the drawn trees (hills.js), on the mountain and on the far grid
     uScrub: { value: new THREE.Vector3(0.37, 0.32, 0.28) },
@@ -304,7 +305,7 @@ export const terrainMat = new THREE.ShaderMaterial({
     uniform vec3 uRock, uForest, uAspen, uScrub;
     uniform sampler2D uHillN, uHillF; uniform vec4 uHillG;
     uniform sampler2D uPMask; uniform vec2 uPMin, uPSize; uniform float uPOn, uPFar;
-    uniform sampler2D uSnowT; uniform vec4 uSnowG;
+    uniform sampler2D uSnowT; uniform vec4 uSnowG; uniform float uChop;
     uniform sampler2D uRoad; uniform vec4 uRoadB;
     float vnoise(vec2 p) {
       vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -373,6 +374,7 @@ export const terrainMat = new THREE.ShaderMaterial({
       }
       // the run's own snow: bumps (never groomed) or chopped (skied off since the groomer)
       vec2 sn = texture2D(uSnowT, (vP.xz - uSnowG.xy) / uSnowG.zw).rg;
+      if (uChop > 0.0) sn.g = max(sn.g, (1.0 - sn.r) * smoothstep(-uChop, -0.3 * uChop, edge + (vnoise(vP.xz * 0.5) - 0.5) * 1.5));   // rough rim
       if (edge < 0.0 && sn.r + sn.g > 0.02) {
         vec3 pw = mix(uSnow, texture2D(uPow, uv).rgb * uSnow, 0.45 * near);
         // bump runs: ungroomed snow (the moguls themselves are snow.js tiles)

@@ -166,7 +166,8 @@ export function updateAudio() {
   set(hiss.gain.gain, hv);
   set(hiss.filter.frequency, (powder ? 700 : 1000) + 900 * v + 500 * sk.edge);
   // Skid: a rougher, lower scrape while the skis slide sideways or brake.
-  set(scrape.gain.gain, onSnow ? clamp(sk.skid, 0, 1) * Math.min(1, speed / 4) * 0.45 * SNOW_VOL : 0);
+  // Chopped snow rattles under them, lump by lump.
+  set(scrape.gain.gain, onSnow ? clamp(Math.max(sk.skid, 0.6 * Math.abs(sk.lump)), 0, 1) * Math.min(1, speed / 4) * 0.45 * SNOW_VOL : 0);
   // Wind: grows with speed squared, and the mountain's own wind (wind.js) gusts on top of it, heard even standing still.
   const gust = 0.7 + 0.45 * WIND.gust, air = clamp(WIND.speed / 12, 0, 1);
   set(wind.gain.gain, skiing ? 0.65 * v * v * gust + 0.18 * air * air : 0, 0.15);

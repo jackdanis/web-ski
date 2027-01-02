@@ -1,7 +1,7 @@
 // Rendering, the main loop and the test hooks. index.html loads this file.
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 import { state } from './state.js';
-import { BAIL, BODY, FOOT, G, SKI, STEP, clamp, ease, physics, wrapAngle } from './config.js';
+import { BAIL, BODY, CHOPPED, FOOT, G, SKI, STEP, clamp, ease, physics, wrapAngle } from './config.js';
 import { H, KICKERS, META, PCELL, POWDER, SOLIDS, aspen, cellAt, conifer, groundY, isRock, normalFrom, patchEdge, sample, sampleBase, samplePatch, surfaceAt } from './world.js';
 import { GOLDIE, GOLDIE_AIR, GOLDIE_MOVE, GOLDIE_POLE, GOLDIE_TRICK, GOLDIE_LEGS, GOLDIE_SKID, GOLDIE_STANCE, GOLDIE_UPPER, goldieStanceN, goldieStanceT, goldieSkidN, goldieSkidT, goldieLegsN, goldieLegsT, goldieUpperN, goldieUpperT, goldieTrickN, goldieTrickT, SUN_DIR, camera, goldieAirN, goldieAirT, goldieMoveN, goldieMoveT, goldieN, goldiePoleN, goldiePoleT, goldieT, renderer, runWork, scene, sky, updateTerrain, work } from './scene.js';
 import { addBuilding, ringed, updateRings } from './buildings.js';
@@ -161,6 +161,7 @@ function updateSpray(p, dt) {
     bites = sk.bites;
     if (speed > 1) { spray.debt += 14 * sk.pull * Math.min(1, speed / 8); rumble(0.25 + 0.5 * sk.pull, 0.3 * sk.pull, 55); }
   }
+  if (sk.grounded && Math.abs(sk.lump) > 0.25) rumble(0, 0.35 * Math.abs(sk.lump), 40);       // lumps in chopped snow
   if ((amount > 0.15 && speed > 3) || (spray.debt >= 1 && speed > 1)) {
     spray.debt += amount * speed * 6 * dt;
     tmpA.set(Math.cos(heading), 0, Math.sin(heading));
@@ -459,7 +460,7 @@ function render(alpha, dt) {
   updateTrees(snap);
   sky.position.copy(camera.position);
 
-  const dY = riding ? 0 : drawnSnowDY(p.x, p.z);
+  const dY = riding ? 0 : drawnSnowDY(p.x, p.z) + (sk.grounded ? CHOPPED.SHAKE * sk.lump : 0);   // ...shaken by chopped snow
   MOVE.edged = Math.max(0, MOVE.edged - dt);
   const walking = sk.mode === 'foot' && !riding && !sk.crashed;
   upperMesh.visible = false;
