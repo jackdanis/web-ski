@@ -26,6 +26,7 @@ export const sk = {
   light: false, ext: 0,               // physics.feel: no weight on her skis, her legs stretched ext m to keep them on the snow
   press: 1, tail: 0, saved: false,    // ...the snow's push on her skis (x her weight), rad her tails have slid out (+ right
                                       // turn), and a jump let go within her legs' reach of landing
+  turned: 0, turnDir: 0,              // degrees turned since she last changed steering direction, and that direction
   pull: 0, swing: 0, side: 1,         // physics.brake: how hard she brakes (0..1), rad her skis are thrown from her way (+ right),
   slid: 0, bites: 0,                  // and to which side; how far through a bite the edges are (0..1), and bites so far
   lump: 0,                            // physics.chop: how hard the lumps in chopped snow shake her right now (-1..1)
@@ -39,7 +40,7 @@ const FRESH = {
   grounded: true, airTime: 0, airMax: 0, popCD: 0, crashed: false, crashT: 0, landT: 0, skid: 0, stopT: 0,
   edge: 0, spin: 0, yawRate: 0, charge: 0, poleP: -1, poleQ: false, grind: null, grindCD: 0, flip: 0, flipRate: 0,
   edgeA: 0, latA: 0, kappa: 0, lean: 0, knee: 0, crouch: 0, bodyY: 0,
-  light: false, ext: 0, press: 1, tail: 0, saved: false,
+  light: false, ext: 0, press: 1, tail: 0, turned: 0, turnDir: 0, saved: false,
   pull: 0, swing: 0, slid: 0, lump: 0,
   mode: 'ski', gait: null, stride: 0, slideV: 0, pitch: 0,   // placed anywhere (summit, lift top), she has her skis on
 };
@@ -136,13 +137,16 @@ export function clearance() {
   return (sk.pos.y - legS.h) / Math.hypot(legS.gx, 1, legS.gz);
 }
 // Held on across the hill, her tails slide out and scrub speed; straightening up, they bite again.
-function finishTurn(dt, n, yaw) {
+function finishTurn(dt, n, yaw, turned) {
+  const dir = Math.sign(sk.steer);
+  if (dir !== sk.turnDir) { sk.turnDir = dir; sk.turned = 0; }
+  sk.turned += Math.max(0, turned * dir) * 180 / Math.PI;
   const slope = Math.hypot(n.x, n.z) / n.y;
   let want = 0;
   if (slope > FINISH.SLOPE[0] && sk.steer && !(physics.brake && sk.pull)) {
     const off = wrapAngle(yaw - Math.atan2(n.x, -n.z));          // + travelling right of straight downhill
     // only while the turn takes her farther across
-    if (off * sk.steer > 0) want = sk.steer * ease((Math.abs(off) * 180 / Math.PI - FINISH.FROM) / (FINISH.TO - FINISH.FROM)) * ease((slope - FINISH.SLOPE[0]) / (FINISH.SLOPE[1] - FINISH.SLOPE[0]));
+    if (off * sk.steer > 0) want = sk.steer * ease((Math.abs(off) * 180 / Math.PI - FINISH.FROM) / (FINISH.TO - FINISH.FROM)) * ease((slope - FINISH.SLOPE[0]) / (FINISH.SLOPE[1] - FINISH.SLOPE[0])) * ease(sk.turned / FINISH.TURN);
   }
   sk.tail += (want * FINISH.SLIDE * Math.PI / 180 - sk.tail) * (1 - Math.exp(-dt / FINISH.T));
 }
@@ -199,7 +203,7 @@ function groundStep(dt, ctl, feet) {
   sk.edge = Math.min(1, Math.abs(sk.edgeA) / SKI.EDGE_FULL);
   const f = skiDir(n, tmpF);
 
-  if (feel) finishTurn(dt, n, yaw0);
+  if (feel) finishTurn(dt, n, yaw0, skiRate * dt);
   if (sk.light) { lightStep(dt, ctl, feet, latMax * hold); return; }
   sk.vel.x += nAcc * n.x * dt;
   sk.vel.y += (-G + nAcc * n.y) * dt;

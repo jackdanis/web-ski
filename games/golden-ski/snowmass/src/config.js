@@ -111,6 +111,7 @@ export const LEGS = {
 // Turns finish by skidding: held on past FROM degrees from straight downhill, her tails slide out, fully by TO.
 export const FINISH = {
   FROM: 25, TO: 60,
+  TURN: 60,                     // ...building up over this many degrees of the turn itself, so steering uphill doesn't whip them round
   SLIDE: 35,                    // degrees her tails slide out at most...
   SCRUB: 6,                     // ...scrubbing this much speed (m/s^2) on top of the skid itself...
   FULL_V: 9,                    // ...less below this speed (m/s), so slow turns don't stall her
