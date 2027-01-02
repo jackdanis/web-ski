@@ -3,6 +3,7 @@
 import { MAP } from '../data/mountain.js';
 import { RUN_DATA } from '../data/runs.js';
 import { RED } from '../data/redrock.js';
+import { SITE_ULLRHOF } from '../data/site_ullrhof.js';
 import { state } from './state.js';
 import { EDGE_MARGIN, SNOW, cellKey, clamp, ease } from './config.js';
 
@@ -95,8 +96,42 @@ export function sampleBase(x, z, out) {
     out.gx += ((b - a) * (1 - tz) + (d - c) * tz) / (100 * CELL);
     out.gz += ((c - a) * (1 - tx) + (d - b) * tx) / (100 * CELL);
   }
+  if (PADS.length) out.h = grade(x, z, out.h);
   return out;
 }
+// Shaped building sites: inside a site's rectangle (its own frame: u across, v along, turned by yaw) the snow takes
+// the real ground's shape from a laser scan (data/site_*.js, cm relative to the site's origin) around the height y,
+// and eases back to the game's ground across A metres. down < 1 softens the fall below the origin, where the real
+// site was filled for the building. Applied to the 2 m tiles as they load and to the 10 m fallback, so the mesh, the
+// physics and everything placed on the ground agree.
+export const PADS = [];
+export function addPad(x, z, yaw, u0, u1, v0, v1, A, site, down = 1) {
+  const c = Math.cos(yaw), s = Math.sin(yaw), r = Math.hypot(Math.max(-u0, u1), Math.max(-v0, v1)) + A;
+  const pad = { x, z, c, s, u0, u1, v0, v1, A, r, site, down, y: sampleGrid(H, NX, NZ, X0, Z0, CELL, x, z, { h: 0, gx: 0, gz: 0 }).h };
+  PADS.push(pad);
+  return pad;
+}
+// the site's own ground height at u, v (its frame)
+export function padH(p, u, v) {
+  const S = p.site, fu = clamp((u - S.u0) / S.step, 0, S.nu - 1.001), fv = clamp((v - S.v0) / S.step, 0, S.nv - 1.001);
+  const i = Math.floor(fu), j = Math.floor(fv), tu = fu - i, tv = fv - j, k = j * S.nu + i, m = S.cm;
+  const rel = ((m[k] * (1 - tu) + m[k + 1] * tu) * (1 - tv) + (m[k + S.nu] * (1 - tu) + m[k + S.nu + 1] * tu) * tv) / 100;
+  return p.y + (rel < 0 ? rel * p.down : rel);
+}
+export function grade(x, z, h) {
+  for (const p of PADS) {
+    const dx = x - p.x, dz = z - p.z;
+    if (Math.abs(dx) > p.r || Math.abs(dz) > p.r) continue;
+    const u = p.c * dx - p.s * dz, v = p.s * dx + p.c * dz, d = Math.hypot(Math.max(p.u0 - u, 0, u - p.u1), Math.max(p.v0 - v, 0, v - p.v1));
+    if (d >= p.A) continue;
+    const t = d / p.A, e = t * t * (3 - 2 * t);
+    h = padH(p, u, v) * (1 - e) + h * e;
+  }
+  return h;
+}
+// Ullrhof (see addUllrhof in buildings.js): a gentle bench round the entrance and east side, rising to the upper
+// floor's level at the west entrance
+export const ULLRHOF_PAD = addPad(450.3, -3131.0, -15 * Math.PI / 180, -34, 20, -46, 14, 18, SITE_ULLRHOF, 0.6);
 // Stations sit on a flat deck that eases back to the natural ground across an apron, so you can ski on and off.
 export const STATIONS = [];
 export const stB = { h: 0, gx: 0, gz: 0 };
@@ -324,6 +359,13 @@ export function addObstacle(t) {
   treeCells.get(ck).push(t);
 }
 export const LIFT_CUT = new Uint8Array(NX * NZ);
+// no trees on the walk up to Ullrhof's two entrances (site frame: the uphill west door, the plaza in front)
+for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
+  const p = ULLRHOF_PAD, dx = X0 + i * CELL - p.x, dz = Z0 + j * CELL - p.z;
+  if (Math.abs(dx) > p.r || Math.abs(dz) > p.r) continue;
+  const u = p.c * dx - p.s * dz, v = p.s * dx + p.c * dz;
+  if ((u > -48 && u < -22 && v > -30 && v < -2) || (u > -36 && u < 22 && v > -2 && v < 18)) LIFT_CUT[j * NX + i] = 1;
+}
 export const PCELL = 2, BLEND = 18, BERM_W = 1.6;
 // signed m to the nearest groomed edge on the 2 m tiles, undefined elsewhere
 export function patchEdge(x, z) {

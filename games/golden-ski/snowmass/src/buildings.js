@@ -1,7 +1,7 @@
 // Low-poly kit models, detail rings, rocks, chairlift and gondola terminals, the Elk Camp restaurant.
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 import { UP_Y, clamp, hash2 } from './config.js';
-import { CELL, LIFT_CUT, NX, NZ, PAGE, SOLIDS, STATIONS, X0, Z0, addObstacle, deckDist, groundY, sampleBase, solidsAt, stB, stationH } from './world.js';
+import { CELL, LIFT_CUT, NX, NZ, PAGE, SOLIDS, STATIONS, ULLRHOF_PAD, X0, Z0, addObstacle, deckDist, groundY, sampleBase, solidsAt, stB, stationH } from './world.js';
 import { LIGHT, LIGHT_GLSL, camera, loadTex, scene, stationN, stationT } from './scene.js';
 
 // ---------- Kit models: low poly, flat shaded, vertex colored, lit by Snowlight ----------
@@ -439,6 +439,133 @@ export function addUp4Pizza(b, uphill) {
     solidBox(p.x, p.z, rr, 0.6, 6, g2, 1.0, 'ski rack');
   }
   bucket(STAND_INS, x, z, ...R);
+}
+
+// Ullrhof (bottom of Big Burn; rebuilt 2026, so satellite views still show the old flat lodge - shape and sizes here
+// are measured off Jack's trip photos 2026-12-28, place and heading off the old outline). Local frame: origin at the
+// middle of the south end at entrance level, +z out of the entrance gable (south), +x east, ridge 15 deg east of north.
+//   main bar   16 x 38 m, ridge north-south; its south end is an open timber porch under the big truss
+//   west wing  cross gable running west out of the bar (uphill), its own truss on the west end, stone chimney
+//   podium     one storey of stone in the south-west corner with the seating deck on top, a stone tower at its west end
+//   east side  dark boards, a two-storey timber-post deck under a flat timber roof, stone terrace round the south-east
+//   north end  a low service block with the snowcat door
+const UH_STONE = [1.12, 1.1, 1.08], UH_SIDING = [2.6, 2.65, 2.8], UH_ROOF = [0.3, 0.31, 0.34], UH_RAIL = [0.1, 0.1, 0.11],
+  UH_CEDAR = [1.2, 1.02, 0.82], UH_TIMBER = [0.82, 0.55, 0.3], UH_DOOR = [0.16, 0.17, 0.19];
+function ullrhofSign() {
+  const cv = document.createElement('canvas');
+  cv.width = 128; cv.height = 64;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#3a3c40'; g.fillRect(0, 0, 128, 64);
+  g.fillStyle = '#f2f2ee'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = 'bold 30px sans-serif';
+  g.fillText('Ullrhof', 64, 33);
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+export function addUllrhof(b) {
+  const ry = -15 * Math.PI / 180, ox = ULLRHOF_PAD.x, oz = ULLRHOF_PAD.z, y0 = ULLRHOF_PAD.y - 0.1, M = placeM(ox, y0, oz, ry);   // on its graded site
+  const at = (u, v) => new THREE.Vector3(u, 0, v).applyMatrix4(M), P = [], DEEP = -9;          // walls run DEEP below the entrance level, into the slope
+  const W = 16, L = 38, F2 = 3.4, EAVE = 7.6, RH = 5.2, PORCH = 5, OH = 1.2;
+  const S = (g, tile = TILES.boards, col = UH_SIDING) => P.push(part(g, col, M, tile)), T = (g) => P.push(part(g, UH_TIMBER, M));
+  const stone = (g) => S(g, TILES.stone, UH_STONE), black = (g) => P.push(part(g, UH_RAIL, M));
+  const glass = (g) => { const p = win(g, M, [1, 1, 1], TILES.pane); if (p) P.push(p); };
+  const wall = (w, top, l, x, z, bot = DEEP) => BOX(w, top - bot, l, x, bot, z);
+  const rotY = (a) => new THREE.Matrix4().makeRotationY(a);
+  // an open black rail along x or z: top bar, bottom bar and posts, so the seating shows through
+  const rail = (len, x, y, z, alongZ) => {
+    const B = (l, h, yy, o) => alongZ ? BOX(0.08, h, l, x, yy, z + o) : BOX(l, h, 0.08, x + o, yy, z);
+    black(B(len, 0.08, y + 0.97, 0)); black(B(len, 0.06, y + 0.12, 0));
+    for (let k = 0, n = Math.max(1, Math.round(len / 2)); k <= n; k++) black(B(0.07, 0.97, y, -len / 2 + k * len / n));
+  };
+  // a dining table with a chair each side
+  const table = (x, y, z) => { T(BOX(1.4, 0.06, 0.9, x, y + 0.72, z)); black(BOX(0.12, 0.72, 0.12, x, y, z)); for (const s of [-1, 1]) black(BOX(0.5, 0.45, 0.5, x, y, z + s * 0.85)); };
+  // a timber truss across a gable w wide: tie beam, king post, two struts and the two rafters, in the plane z = 0
+  const truss = (w, h, place) => {
+    const a = Math.atan2(h, w / 2), len = Math.hypot(w / 2, h), out = [BOX(w, 0.5, 0.4, 0, EAVE - 0.5, 0), BOX(0.45, h - 0.3, 0.4, 0, EAVE, 0)];
+    for (const s of [-1, 1]) {
+      out.push(BOX(len + 0.4, 0.5, 0.45, 0, -0.5, 0).applyMatrix4(new THREE.Matrix4().makeRotationZ(-s * a)).translate(s * w / 4, EAVE + h / 2, 0));
+      out.push(BOX(0.35, Math.hypot(w / 4, h / 2) - 0.3, 0.35, 0, 0, 0).applyMatrix4(new THREE.Matrix4().makeRotationZ(-s * Math.atan2(w / 4, h / 2))).translate(s * 0.2, EAVE, 0));
+    }
+    for (const g of out) T(place(g));
+  };
+  const roof = (w, l, h, place) => {
+    P.push(part(place(gable(w + 2 * OH, l, h * (w + 2 * OH) / w)), UH_ROOF, M, TILES.metalRoof));
+    P.push(part(place(gable(w + 2 * OH - 0.5, l - 1.6, h * (w + 2 * OH - 0.5) / w).translate(0, 0.22, 0)), SNOWCAP, M));
+  };
+
+  // ---- main bar: closed from the back of the porch to the north end ----
+  const zN = -L, zB = -PORCH, bl = zB - zN, bz = (zB + zN) / 2;
+  S(wall(W, EAVE, bl, 0, bz));
+  roof(W, L + 2 * OH, RH, (g) => g.translate(0, EAVE, -L / 2));
+  // south porch: corner posts to the eave, the truss on the roof's end, glass wall set back, upper deck with its rail
+  for (const s of [-1, 1]) T(wall(0.55, EAVE, 0.55, s * (W / 2 - 0.3), 0.3));
+  truss(W, RH, (g) => g.translate(0, 0, OH + 0.25));
+  T(BOX(W, 0.45, PORCH + 0.6, 0, F2 - 0.45, zB / 2 + 0.3));                                            // deck on its timber edge beam
+  for (const x of [-2.7, 2.7]) T(BOX(0.4, F2 - 0.45, 0.4, x, 0, 0.3));
+  rail(W - 1.2, 0, F2, 0.5, false);
+  S(wall(0.3, EAVE, PORCH, -W / 2 + 0.15, zB / 2));                                                    // the porch's west wall (the podium side)
+  for (const [y, h] of [[0.15, F2 - 0.8], [F2 + 0.2, EAVE - F2 - 0.6]]) for (let k = 0; k < 4; k++) glass(BOX(W / 4 - 0.5, h, 0.1, -W / 2 + (k + 0.5) * W / 4, y, zB + 0.08));
+  for (const x of [-1.6, 1.6]) P.push(part(BOX(0.12, F2 - 0.6, 0.12, x, 0, zB + 0.16), UH_DOOR, M));   // entrance door frames
+  // sign on a dark block at the podium's corner, left of the doors
+  S(BOX(3.0, 3.0, 0.7, -W / 2 - 1.2, 0, 0.55));
+
+  // ---- west wing: a cross gable running uphill out of the bar, its own truss on the west end ----
+  const WL = 18, WW = 15, wz = -16, wx = -W / 2 - WL / 2, WEAVE = EAVE - 0.4, WRH = 4.7;
+  S(wall(WL, WEAVE, WW, wx, wz));
+  { const place = (g) => g.applyMatrix4(rotY(Math.PI / 2)).translate(wx - 0.5, WEAVE, wz);
+    roof(WW, WL + 2 * OH + 3, WRH, place); }
+  truss(WW, WRH, (g) => g.translate(0, WEAVE - EAVE, 0).applyMatrix4(rotY(-Math.PI / 2)).translate(-W / 2 - WL - OH - 2.25, 0, wz));
+  for (const s of [-1, 1]) T(wall(0.5, WEAVE, 0.5, -W / 2 - WL - 0.3, wz + s * (WW / 2 - 0.25)));
+  for (let k = 0; k < 3; k++) glass(BOX(0.1, k === 1 ? 2.9 : 2.3, WW / 3 - 1.2, -W / 2 - WL - 0.06, F2 + (k === 1 ? 0.3 : 0.9), wz - WW / 3 + k * WW / 3));   // west end: the uphill entrance, doors in the middle
+  for (const s of [-1, 0, 1]) P.push(part(BOX(0.14, 3.0, 0.12, -W / 2 - WL - 0.1, F2 + 0.25, wz + s * (WW / 6 - 0.6)), UH_DOOR, M));
+  for (let k = 0; k < 5; k++) glass(BOX(WL / 5 - 0.7, 2.2, 0.1, -W / 2 - (k + 0.5) * WL / 5, F2 + 0.9, wz + WW / 2 + 0.06));  // looks over the seating deck
+  for (let k = 0; k < 5; k++) glass(BOX(WL / 5 - 1.0, 1.9, 0.1, -W / 2 - (k + 0.5) * WL / 5, F2 + 1.0, wz - WW / 2 - 0.06));  // north side
+  stone(BOX(2.2, WEAVE + WRH + 1.6, 2.2, -W / 2 - 4.5, 0, wz + 2.2)); P.push(part(BOX(2.5, 0.25, 2.5, -W / 2 - 4.5, WEAVE + WRH + 1.6, wz + 2.2), UH_ROOF, M));   // chimney
+
+  // ---- south-west podium: stone, the seating deck on top, a two-storey stone tower with a flat roof at its west end ----
+  const PX1 = -W / 2, PX0 = PX1 - 23, PZ0 = wz + WW / 2, PZ1 = 0.2, TW = 6.5, pw = PX1 - PX0 - TW, pc = PX1 - pw / 2, pzc = (PZ0 + PZ1) / 2, pd = PZ1 - PZ0;
+  stone(wall(pw, F2 - 0.25, pd, pc, pzc));
+  P.push(part(BOX(pw, 0.25, pd, pc, F2 - 0.25, pzc), UH_CEDAR, M, TILES.deck));
+  rail(pw, pc, F2, PZ1 - 0.1, false);
+  for (let k = 0, n = Math.floor(pw / 3.6); k < n; k++) for (const z of [PZ0 + 2.2, PZ1 - 2.4]) table(PX1 - (k + 0.5) * pw / n, F2, z);
+  stone(wall(TW, EAVE - 0.9, pd + 0.6, PX0 + TW / 2, pzc + 0.3));
+  T(BOX(TW + 0.3, 0.45, pd + 0.9, PX0 + TW / 2, EAVE - 1.35, pzc + 0.3));
+  P.push(part(BOX(TW + 1.4, 0.3, pd + 2.0, PX0 + TW / 2, EAVE - 0.9, pzc + 0.3), UH_ROOF, M));
+  glass(BOX(TW - 2.4, 1.6, 0.1, PX0 + TW / 2, F2 + 0.7, PZ1 + 0.66));
+
+  // ---- east side: terrace level F2 deck on big timber posts under a flat timber roof, stone terrace round the corner ----
+  const EX = W / 2, DW = 4.4, D0 = -1, D1 = -27, dl = D0 - D1, dz = (D0 + D1) / 2, PR = 6.3;
+  T(BOX(DW, 0.45, dl, EX + DW / 2, F2 - 0.45, dz)); rail(dl, EX + DW - 0.1, F2, dz, true);
+  P.push(part(BOX(DW + 1.0, 0.35, dl + 1.2, EX + DW / 2 + 0.3, PR + 0.4, dz), UH_ROOF, M)); T(BOX(0.5, 0.4, dl + 0.8, EX + DW - 0.3, PR, dz));
+  for (let k = 0, n = 5; k <= n; k++) {
+    const z = D0 - 0.4 - k * (dl - 0.8) / n;
+    T(wall(0.55, PR, 0.55, EX + DW - 0.3, z)); T(BOX(DW + 0.6, 0.3, 0.3, EX + DW / 2, PR + 0.08, z));   // post, rafter
+    if (k < n) { const c = z - (dl - 0.8) / n / 2, bw = (dl - 0.8) / n - 1.0;
+      glass(BOX(0.1, 2.3, bw, EX + 0.06, F2 + 0.25, c)); glass(BOX(0.1, 1.5, bw * 0.45, EX + 0.06, 0.9, c)); }
+  }
+  stone(BOX(W + 0.5, -DEEP, bl + 0.3, 0.1, DEEP, bz - 0.1));                                            // stone footing where the ground falls away east and north
+  // north of the deck: tall windows upstairs, stone downstairs
+  stone(BOX(0.5, F2 - DEEP, L + D1 - 0.5, EX + 0.1, DEEP, (D1 + zN) / 2));
+  for (let k = 0; k < 3; k++) glass(BOX(0.1, 2.6, 2.2, EX + 0.06, F2 + 0.5, D1 - 2.2 - k * 3.1));
+  // the stone terrace wrapping the south-east corner, tables on top
+  { const x0 = EX + 0.2, x1 = EX + DW + 1.6, z0 = -7, z1 = 3.6, tw = x1 - x0, td = z1 - z0, tc = (x0 + x1) / 2, tz = (z0 + z1) / 2, th = F2 - 0.1;
+    stone(wall(tw, th, td, tc, tz)); rail(tw, tc, th, z1 - 0.1, false); rail(td, x1 - 0.1, th, tz, true);
+    for (const z of [z1 - 2.2, z1 - 5.6]) table(tc, th, z);
+    const c = at(tc, tz); solidBox(c.x, c.z, ry, tw, td, y0 + DEEP, th - DEEP, 'Ullrhof terrace'); }
+
+  // ---- the rest of the walls: west side north of the wing, and the north end with its low service block ----
+  for (let k = 0; k < 3; k++) glass(BOX(0.1, 1.9, 2.4, -W / 2 - 0.06, F2 + 1.0, wz - WW / 2 - 3 - k * 4.2));
+  for (let k = 0; k < 3; k++) glass(BOX(2.6, 1.9, 0.1, -4.6 + k * 4.6, F2 + 1.0, zN - 0.06));
+  { const sw = 11, sl = 8, sx = 2.5, sz = zN - sl / 2, sh = 4.3;
+    stone(wall(sw, 1.6, sl, sx, sz)); S(BOX(sw, sh - 1.6, sl, sx, 1.6, sz)); P.push(part(BOX(sw + 0.8, 0.45, sl + 0.8, sx, sh, sz), SNOWCAP, M));
+    P.push(part(BOX(0.1, 3.0, 3.6, sx + sw / 2 + 0.06, 0.1, sz), UH_DOOR, M));                         // snowcat door
+    const c = at(sx, sz); solidBox(c.x, c.z, ry, sw, sl, y0 + DEEP, sh - DEEP, 'Ullrhof'); }
+
+  bucket(STAND_INS, ox, oz, ...P);
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.5, 1.25).translate(-W / 2 - 1.2, 2.1, 0.92).applyMatrix4(M), new THREE.MeshBasicMaterial({ map: ullrhofSign() }));
+  addRinged(sign, 0, 400);
+  const sb = (u, v, w, l, top) => { const c = at(u, v); solidBox(c.x, c.z, ry, w, l, y0 + DEEP, top - DEEP, 'Ullrhof'); };
+  sb(0, bz, W, bl, EAVE + RH * 0.5); sb(wx, wz, WL, WW, WEAVE + WRH * 0.5); sb(pc, pzc, pw, pd, F2); sb(PX0 + TW / 2, pzc + 0.3, TW, pd + 0.6, EAVE - 0.6);
 }
 
 // Trail-map stand (pin 20): a large wooden board on two log posts, a big log across the top, the game's own map on

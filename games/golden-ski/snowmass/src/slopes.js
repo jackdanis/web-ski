@@ -4,9 +4,9 @@ import { MAP } from '../data/mountain.js';
 import { RUN_DATA } from '../data/runs.js';
 import { state } from './state.js';
 import { clamp } from './config.js';
-import { BERM_W, BLEND, BRIDGES, CELL, H, META, NX, NZ, PCELL, POWDER, RUNF, SOLIDS, STATIONS, X0, Z0, addObstacle, aspen, cellAt, conifer, gridH, groundY, inBuilding, inflate, isRock, nearSolid, offMap, patchEdge, sample, sampleBase, sampleGrid, stationAt } from './world.js';
+import { BERM_W, BLEND, BRIDGES, CELL, H, META, NX, NZ, PADS, PCELL, POWDER, RUNF, SOLIDS, STATIONS, X0, Z0, addObstacle, aspen, cellAt, conifer, grade, gridH, groundY, inBuilding, inflate, isRock, nearSolid, offMap, patchEdge, sample, sampleBase, sampleGrid, stationAt } from './world.js';
 import { LIGHT, LIGHT_GLSL, camera, queueWork, renderer, scene, terrainMat, workKey } from './scene.js';
-import { SNOWCAP, TILES, addBase, addBuilding, addIndustrial, addKitBuilding, addLizardLodge, addAnnouncer, addVillageExpressHut, addTwoCreeks, addMapStand, addSamsKnob, addCabin, addTanHotel, addUp4Pizza, addVenga, addWestin, addWestinWing, addByPage, addRinged, bucket, casters, flushBuildings, merge, mergeAny, modelMat, part, placeM, placed } from './buildings.js';
+import { SNOWCAP, TILES, addBase, addBuilding, addIndustrial, addKitBuilding, addLizardLodge, addAnnouncer, addVillageExpressHut, addTwoCreeks, addMapStand, addSamsKnob, addCabin, addTanHotel, addUp4Pizza, addUllrhof, addVenga, addWestin, addWestinWing, addByPage, addRinged, bucket, casters, flushBuildings, merge, mergeAny, modelMat, part, placeM, placed } from './buildings.js';
 import { KIND, TREE_R, TRUNK_R, addProp } from './trees.js';
 import { LIFTS } from './lifts.js';
 import { addMountainProps } from './props.js';
@@ -15,7 +15,7 @@ import { addGlades } from './glades.js';
 // ---------- Run props: trail signs, rope lines, fence ----------
 export const RUNS = MAP.runs || [];
 // Named buildings from Jack's laser notes batch 2 (2026-10-27), by stand-in block centre; SKIP blocks go
-const SPECIAL = [[2027.7, -5583.5, 'base'], [-390.8, -2971.7, 'sams'], [-158.7, -1013.2, 'up4'], [-342.3, -2936.9, 'map'],
+const SPECIAL = [[2027.7, -5583.5, 'base'], [-390.8, -2971.7, 'sams'], [-158.7, -1013.2, 'up4'], [445.3, -3153.7, 'ullrhof'], [-342.3, -2936.9, 'map'],
   [1433.0, -5080.8, 'venga'], [1331.8, -4955.0, 'westin'], [1254.6, -4938.7, 'wing'], [1189.5, -4928.4, 'tan'],   // batch 3
   [424.2, -4442.9, 'lizard'], [447.5, -4368.0, 'announcer'],
   [1077.3, -4580.1, 'vxhut'],                                                     // under Village Express (batch 6 pin 1)
@@ -34,7 +34,7 @@ const CABIN_AREA = [1190, 1720, -4860, -4180];
 const VILLAGE = MAP.meta.village;                     // the boilerplate kit's village blocks stand within 450 m of it
 const INDUSTRIAL = [[-350.8, -2846.4], [-383.6, -2840.6], [-358.8, -2826.2], [-332.5, -2854.8], [-334.8, -2866.2], [-338, -2874.4]];
 // named buildings by their SPECIAL tag (announcer and UP4Pizza also take the uphill direction, below)
-const NAMED = { base: addBase, sams: addSamsKnob, map: addMapStand, venga: addVenga, westin: addWestin, wing: addWestinWing, tan: addTanHotel,
+const NAMED = { ullrhof: addUllrhof, base: addBase, sams: addSamsKnob, map: addMapStand, venga: addVenga, westin: addWestin, wing: addWestinWing, tan: addTanHotel,
   lizard: addLizardLodge, vxhut: (b) => { const t = SPECIAL.find((q) => q[2] === 'base'), dx = t[0] - b.x, dz = t[1] - b.z, n = Math.hypot(dx, dz); addVillageExpressHut(b, [dx / n, dz / n]); }, twocreeks: (b) => addTwoCreeks(b), checkin: (b) => addTwoCreeks(b, true) };
 // a stand-in block as the buildings take it: centre, yaw, size, ground low and high, and front, the side of the block
 // that faces the nearest run (+1 or -1 on local z if w >= l, else on local x)
@@ -225,7 +225,7 @@ if (RUN_DATA) {
               + wx[a * 4 + 2] * H[row + clamp(i + 1, 0, NX - 1)] + wx[a * 4 + 3] * H[row + clamp(i + 2, 0, NX - 1)]);
           }
           q += dh[o + a];
-          P.hp[oo + a] = h + q / 1000;
+          P.hp[oo + a] = PADS.length ? grade(x0 + (tl.a0 + a) * PCELL, z0 + (tl.j0 + j) * PCELL, h + q / 1000) : h + q / 1000;
           P.edge[oo + a] = e8[o + a] * step;
           P.aedge[oo + a] = a8[o + a];
         }
