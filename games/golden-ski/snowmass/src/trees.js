@@ -1,7 +1,7 @@
 // Trees, tree clumps and props, paged in around the camera.
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 import { state } from './state.js';
-import { CLUMP, FILL_NEAR, TREE_FAR, TREE_NEAR, clamp, hash2 } from './config.js';
+import { CLUMP, FILL_NEAR, TREE_FAR, TREE_NEAR, clamp, ease, hash2 } from './config.js';
 import { CELL, EDGE_TREES, H, LIFT_CUT, NX, NZ, PAGE, RUNF, X0, Z0, addObstacle, aspen, conifer, groundY, inBuilding, isRock, patchEdge } from './world.js';
 import { LIGHT, LIGHT_GLSL, SH_SIZE, TREE_KINDS, camera, queueWork, scene, stormImgs, treeImgs, workKey } from './scene.js';
 import { ROCK_VARIANTS, fillRocks } from './buildings.js';
@@ -19,13 +19,16 @@ const CONIFER_CLUMPS = [
   [[1, 0.62, 138, 14], [1, 0.48, 76, 20], [1, 0.56, 50, 12], [1, 0.36, 12, 16], [0, 0.7, 106, 6], [1, 0.5, 30, 4], [1, 1.0, 124, 0], [1, 0.52, 152, 0], [0, 0.64, 88, 0], [1, 0.58, 64, 0], [0, 0.44, 38, 0], [1, 0.34, 18, 0]],
   [[1, 0.62, 24, 18], [0, 0.7, 50, 16], [0, 0.94, 36, 4], [1, 0.74, 64, 2], [1, 0.48, 14, 0], [0, 0.56, 78, 0], [1, 0.52, 128, 10], [0, 0.6, 148, 4], [1, 0.4, 118, 0]],
 ];
+const LOOK = Object.fromEntries(TREE_KINDS.map((k, n) => [k, n]));
+// each conifer clump comes bare and snowy; spruce slots alternate tall and broad, fir slots full and spire
+const CLUMP_LOOK = (n, q, snow) => LOOK[(n === 0 ? (q % 2 ? 'spruce_broad' : 'spruce_tall') : (q % 3 ? 'fir_full' : 'fir_spire')) + (snow ? '_snow' : '_bare')];
 const CLUMPS = [
-  ...CONIFER_CLUMPS.map((list) => ({ kind: 'conifer', trees: list.map(([n, scale, cx, rise]) => {
-    const dw = Math.round(treeImgs[n * 2].width * scale);
-    return [n, scale, Math.round(clamp(cx - dw / 2, 0, CLUMP_W - dw)), rise];
-  }) })),
+  ...[false, true].flatMap((snow) => CONIFER_CLUMPS.map((list) => ({ kind: snow ? 'conifer_snow' : 'conifer', trees: list.map(([n, scale, cx, rise], q) => {
+    const look = CLUMP_LOOK(n, q, snow), dw = Math.round(treeImgs[look * 2].width * scale);
+    return [look, scale, Math.round(clamp(cx - dw / 2, 0, CLUMP_W - dw)), rise];
+  }) }))),
   // aspen and snow ghost clumps: three rows, back rows smaller and higher
-  ...[{ kind: 'aspen', mix: [2] }, { kind: 'snowghost', mix: [3] }].map((c, k) => {
+  ...[{ kind: 'aspen', mix: [LOOK.aspen, LOOK.aspen_forked] }, { kind: 'snowghost', mix: [LOOK.snowghost] }].map((c, k) => {
     const m = k + 3, trees = [];
     [[0.56, 0.17], [0.74, 0.08], [0.94, 0]].forEach(([sc, rise], row) => {
       for (let q = 0; q < 4; q++) {
@@ -43,7 +46,8 @@ const CLUMPS = [
 export const atlas = (() => {
   // one slot per kind, SLOT px or the sprite's width if wider (the race gates)
   const slotX = [0];
-  TREE_KINDS.forEach((k, n) => slotX.push(slotX[n] + Math.max(SLOT, treeImgs[n * 2].width)));
+  // the variants after the outcrop pack tighter: their own width and a small gap
+  TREE_KINDS.forEach((k, n) => slotX.push(slotX[n] + (n <= LOOK.outcrop ? Math.max(SLOT, treeImgs[n * 2].width) : treeImgs[n * 2].width + 8)));
   const KINDS_W = slotX[TREE_KINDS.length], W = KINDS_W + CLUMP_W * CLUMPS.length;
   const mk = (cv) => {
     const t = new THREE.CanvasTexture(cv);
@@ -51,13 +55,14 @@ export const atlas = (() => {
     return t;
   };
   const rects = [];
-  // paints one sheet (color or normal); the storm sheet swaps in the storm spruce
+  // paints one sheet (color or normal); the storm sheet swaps in the storm spruce and the snowy look of every bare conifer
+  const SNOWY = TREE_KINDS.map((k, n) => (k.endsWith('_bare') ? LOOK[k.replace('_bare', '_snow')] : n));
   const paint = (normal, storm) => {
     const cv = document.createElement('canvas');
     cv.width = W; cv.height = 128;
     const g = cv.getContext('2d');
     g.imageSmoothingEnabled = false;
-    const img = (n) => (storm && n === 0 ? stormImgs[normal ? 1 : 0] : treeImgs[n * 2 + (normal ? 1 : 0)]);
+    const img = (n) => (storm && n === 0 ? stormImgs[normal ? 1 : 0] : treeImgs[(storm ? SNOWY[n] : n) * 2 + (normal ? 1 : 0)]);
     const size = (n) => [treeImgs[n * 2].width, treeImgs[n * 2].height];
     TREE_KINDS.forEach((k, n) => {
       const [w, h] = size(n), x = slotX[n] + Math.floor((slotX[n + 1] - slotX[n] - w) / 2), y = 128 - h;
@@ -79,14 +84,56 @@ export const atlas = (() => {
   const map = paint(false, false);
   return { map, normal: paint(true, false), stormMap: paint(false, true), stormNormal: paint(true, true), rects };
 })();
-// where the aspens sit across the atlas: single tree, then clump
-const ASPEN_U = (() => { const one = atlas.rects[TREE_KINDS.indexOf('aspen')], many = atlas.rects.find((r) => r.clump === 'aspen'); return new THREE.Vector4(one.u0, one.u1, many.u0, many.u1); })();
-const CLUMP_IDS = { conifer: [], aspen: [], snowghost: [] };
+// where the thin bare trees sit across the atlas: single aspen, aspen clump, then the oak brush, forked and young aspen and the snag
+const ASPEN_U = (() => { const one = atlas.rects[LOOK.aspen], many = atlas.rects.find((r) => r.clump === 'aspen'); return new THREE.Vector4(one.u0, one.u1, many.u0, many.u1); })();
+const THIN_U = new THREE.Vector2(atlas.rects[LOOK.oak].u0, atlas.rects[LOOK.snag].u1);
+const CLUMP_IDS = { conifer: [], conifer_snow: [], aspen: [], snowghost: [] };
 atlas.rects.forEach((r, n) => { if (r.clump) CLUMP_IDS[r.clump].push(n); });
-export const KIND = { spruce: 0, fir: 1, aspen: 2, snowghost: 3, pole: 4, sign: 5, gate_red: 6, gate_blue: 7, outcrop: 8 };
-export const TREE_R = [0.11, 0.11, 0.07, 0.3, 0, 0, 0, 0, 0];      // branch reach as a share of height (keeps trees off run edges)
+export const KIND = { spruce: 0, fir: 1, aspen: 2, snowghost: 3, pole: 4, sign: 5, gate_red: 6, gate_blue: 7, outcrop: 8, oak: LOOK.oak, snag: LOOK.snag };
+const perKind = (v, more) => { const a = v.concat(TREE_KINDS.slice(v.length).map(() => 0)); for (const k in more) a[KIND[k]] = more[k]; return a; };
+export const TREE_R = perKind([0.11, 0.11, 0.07, 0.3, 0, 0, 0, 0, 0], { oak: 0.45, snag: 0.08 });      // branch reach as a share of height (keeps trees off run edges)
 // Collision is the trunk only, as wide as the sprite draws it, so a skier can thread between trees.
-export const TRUNK_R = [0.024, 0.02, 0.02, 0.12, 0, 0, 0, 0, 0];
+export const TRUNK_R = perKind([0.024, 0.02, 0.02, 0.12, 0, 0, 0, 0, 0], { oak: 0.16, snag: 0.02 });
+
+// ---------- Tree looks (2027-01-01) ----------
+// Snow on the conifers: more of it higher up, and in patches, so snowy trees stand together instead of a random mix.
+// A smooth noise field (about 90 m across, with a finer 30 m layer) is compared with a share that climbs with altitude.
+export const SNOW_LOW = 2850, SNOW_HIGH = 3450;      // m: almost no snowy trees below, nearly all above
+function vnoise(x, z) {
+  const i = Math.floor(x), j = Math.floor(z), fx = ease(x - i), fz = ease(z - j);
+  const a = hash2(i, j), b = hash2(i + 1, j), c = hash2(i, j + 1), d = hash2(i + 1, j + 1);
+  return a + (b - a) * fx + (c - a) * fz + (a - b - c + d) * fx * fz;
+}
+export function snowyAt(x, z, y) {
+  const share = 0.04 + 0.92 * ease((y - SNOW_LOW) / (SNOW_HIGH - SNOW_LOW));
+  const n = clamp((vnoise(x / 90 + 311, z / 90 + 97) * 0.72 + vnoise(x / 30 + 17, z / 30 + 541) * 0.28 - 0.5) * 2.2 + 0.5, 0, 1);
+  return n + (hash2(Math.round(x * 3) + 5, Math.round(z * 3) + 77) - 0.5) * 0.08 < share;
+}
+// Gives a new tree its look before it is stored: shape, snow, and now and then a young tree, a dead snag or, low down,
+// oak brush in place of an aspen. Young trees and brush are shorter, so their trunks shrink with them.
+export function dress(t) {
+  if (t.kind > KIND.snowghost || t.look !== undefined) return t;
+  const r = (u) => hash2(Math.round(t.x * 4) + u * 7919, Math.round(t.z * 4) - u * 104729);
+  const kind0 = t.kind;
+  if (kind0 === KIND.snowghost) { t.look = LOOK.snowghost; return t; }
+  if (r(1) < 0.03 && t.y < 3400) {
+    t.kind = KIND.snag; t.look = LOOK.snag;
+  } else if (kind0 === KIND.aspen) {
+    const p = r(2);
+    if (t.y < 2750 && p < 0.2) { t.kind = KIND.oak; t.look = LOOK.oak; t.height = 2 + r(3) * 1.2; }
+    else if (p < 0.34) { t.look = LOOK.aspen_young; t.height = 3.5 + r(3) * 3; }
+    else t.look = p < 0.62 ? LOOK.aspen_forked : LOOK.aspen;
+  } else {
+    const p = r(2), spruce = kind0 === KIND.spruce;
+    let shape;
+    if (p < 0.14) { shape = spruce ? 'spruce_young' : 'fir_small'; t.height = spruce ? 4.5 + r(3) * 4 : 2.2 + r(3) * 2.2; }
+    else shape = spruce ? (p < 0.57 ? 'spruce_tall' : 'spruce_broad') : (p < 0.57 ? 'fir_spire' : 'fir_full');
+    t.snow = snowyAt(t.x, t.z, t.y);
+    t.look = LOOK[shape + (t.snow ? '_snow' : '_bare')];
+  }
+  t.r = TRUNK_R[t.kind] * t.height;
+  return t;
+}
 export const pages = new Map();
 export function makePage(pi, pj) {
   const key = pi * 1000 + pj;
@@ -130,7 +177,7 @@ export function makePage(pi, pj) {
         const x = X0 + (i + ox) * CELL, z = Z0 + (j + oz) * CELL;
         const height = kind === KIND.snowghost ? 2.2 + r3 * 1.6 : kind === KIND.aspen ? 10 + r4 * 5 : kind === KIND.spruce ? 15 + r3 * 9 : 12 + r4 * 8;
         if (!clear(x, z, TREE_R[kind] * height) || inBuilding(x, z, Math.max(3, TREE_R[kind] * height))) continue;
-        const t = { x, z, y: groundY(x, z) - (kind === KIND.snowghost ? 0.5 : 0.3), height, r: TRUNK_R[kind] * height, kind };
+        const t = dress({ x, z, y: groundY(x, z) - (kind === KIND.snowghost ? 0.5 : 0.3), height, r: TRUNK_R[kind] * height, kind });
         list.push(t);
         addObstacle(t);
       }
@@ -149,11 +196,14 @@ export function makePage(pi, pj) {
 function pageData(all, pi, pj) {
   const P = PAGE * CELL, px = X0 + pi * P, pz = Z0 + pj * P, SQ = P / 4;
   const inst = (t, r, aspect) => [t.x, t.y, t.z, t.height, r.u0, r.u1, aspect, r.v1];
+  const rect = (t) => atlas.rects[t.look ?? t.kind];
+  // clumped by family: conifers, bare broadleaf (aspen, oak, snags), snow ghosts
+  const fam = (t) => (t.kind === KIND.snowghost ? 2 : t.kind === KIND.aspen || t.kind === KIND.oak || t.kind === KIND.snag ? 1 : 0);
   const sq = (t) => clamp(Math.floor((t.z - pz) / SQ), 0, 3) * 4 + clamp(Math.floor((t.x - px) / SQ), 0, 3);
   const squares = (ts) => {
     const sorted = ts.slice().sort((a, b) => sq(a) - sq(b));
     const near = new Float32Array(sorted.length * 8), sub = new Int32Array(17);
-    sorted.forEach((t, n) => { near.set(inst(t, atlas.rects[t.kind], atlas.rects[t.kind].aspect), n * 8); sub[sq(t) + 1] = n + 1; });
+    sorted.forEach((t, n) => { near.set(inst(t, rect(t), rect(t).aspect), n * 8); sub[sq(t) + 1] = n + 1; });
     for (let q = 1; q <= 16; q++) sub[q] = Math.max(sub[q], sub[q - 1]);
     return { near, sub };
   };
@@ -161,7 +211,7 @@ function pageData(all, pi, pj) {
   const list = all.filter((t) => !t.fill), { near, sub } = squares(list), fill = squares(all.filter((t) => t.fill));
   const cells = new Map(), far = [];
   for (const t of list) {
-    if (t.kind > KIND.snowghost) { far.push(inst(t, atlas.rects[t.kind], atlas.rects[t.kind].aspect)); continue; }
+    if (t.kind > KIND.snowghost && t.kind !== KIND.oak && t.kind !== KIND.snag) { far.push(inst(t, rect(t), rect(t).aspect)); continue; }
     const k = Math.floor((t.z - pz) / CLUMP) * 64 + Math.floor((t.x - px) / CLUMP);
     if (!cells.has(k)) cells.set(k, []);
     cells.get(k).push(t);
@@ -175,11 +225,13 @@ function pageData(all, pi, pj) {
     groups.push([k, o.slice(0, half)], [k + 0.5, o.slice(half)]);
   }
   for (const [k, ts] of groups) {
-    if (ts.length < 3) { for (const t of ts) far.push(inst(t, atlas.rects[t.kind], atlas.rects[t.kind].aspect)); continue; }
+    if (ts.length < 3) { for (const t of ts) far.push(inst(t, rect(t), rect(t).aspect)); continue; }
     const count = [0, 0, 0];
-    for (const t of ts) count[t.kind === KIND.aspen ? 1 : t.kind === KIND.snowghost ? 2 : 0]++;
-    const main = count.indexOf(Math.max(...count)), name = ['conifer', 'aspen', 'snowghost'][main];
-    const own = ts.filter((t) => (t.kind === KIND.aspen ? 1 : t.kind === KIND.snowghost ? 2 : 0) === main);
+    for (const t of ts) count[fam(t)]++;
+    const main = count.indexOf(Math.max(...count));
+    const own = ts.filter((t) => fam(t) === main);
+    // a conifer clump is snowy when most of its own trees are
+    const name = main === 0 ? (own.filter((t) => t.snow).length * 2 > own.length ? 'conifer_snow' : 'conifer') : ['conifer', 'aspen', 'snowghost'][main];
     let x = 0, z = 0, y = Infinity, h = 0, x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     for (const t of ts) { x += t.x; z += t.z; y = Math.min(y, t.y); x0 = Math.min(x0, t.x); x1 = Math.max(x1, t.x); z0 = Math.min(z0, t.z); z1 = Math.max(z1, t.z); }
     for (const t of own) h = Math.max(h, t.height);
@@ -235,7 +287,7 @@ const treeShaders = {
     }`,
   fragmentShader: /* glsl */ `
     ${LIGHT_GLSL}
-    uniform sampler2D uA, uN; uniform vec2 uNear; uniform float uLayer; uniform vec4 uAspen4;
+    uniform sampler2D uA, uN; uniform vec2 uNear; uniform float uLayer; uniform vec4 uAspen4; uniform vec2 uThin;
     varying vec2 vUv; varying vec3 vRight; varying float vD; varying vec3 vBase; varying float vUp;
     void main() {
       float hsh = hash(gl_FragCoord.xy), f = smoothstep(uNear.x, uNear.y, vD);
@@ -244,7 +296,7 @@ const treeShaders = {
       if (hsh < smoothstep(uTreeFar * 0.75, uTreeFar, vD)) discard;
       vec4 a = texture2D(uA, vUv);
       // bare aspen is thin: from afar its twigs blend with the clear pixels between them, so keep more and undo the darkening
-      bool thin = (vUv.x > uAspen4.x && vUv.x < uAspen4.y) || (vUv.x > uAspen4.z && vUv.x < uAspen4.w);
+      bool thin = (vUv.x > uAspen4.x && vUv.x < uAspen4.y) || (vUv.x > uAspen4.z && vUv.x < uAspen4.w) || (vUv.x > uThin.x && vUv.x < uThin.y);
       if (a.a < (thin ? 0.33 : 0.5)) discard;
       if (thin) a.rgb /= a.a;
       vec3 s = texture2D(uN, vUv).rgb * 2.0 - 1.0;
@@ -258,7 +310,7 @@ const treeShaders = {
     }`,
 };
 export const treeMat = new THREE.ShaderMaterial(Object.assign({
-  uniforms: Object.assign({ uA: { value: atlas.map }, uN: { value: atlas.normal }, uNear: { value: new THREE.Vector2(...TREE_NEAR) }, uLayer: { value: 0 }, uAspen4: { value: ASPEN_U } }, LIGHT),
+  uniforms: Object.assign({ uA: { value: atlas.map }, uN: { value: atlas.normal }, uNear: { value: new THREE.Vector2(...TREE_NEAR) }, uLayer: { value: 0 }, uAspen4: { value: ASPEN_U }, uThin: { value: THIN_U } }, LIGHT),
 }, treeShaders));
 // clumps share the tree uniforms except uLayer
 const clumpMat = new THREE.ShaderMaterial(Object.assign({
@@ -327,6 +379,7 @@ export function updateTrees(force) {
 }
 const PROPS = new Map();                       // tree page -> props, merged into that page's trees
 export function addProp(t) {
+  dress(t);
   const P = PAGE * CELL, key = Math.floor((t.x - X0) / P) * 1000 + Math.floor((t.z - Z0) / P);
   if (!PROPS.has(key)) PROPS.set(key, []);
   PROPS.get(key).push(t);

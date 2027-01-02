@@ -134,7 +134,10 @@ goldieLegsT.flipY = goldieLegsN.flipY = goldieUpperT.flipY = goldieUpperN.flipY 
 export const [GOLDIE_LEGS, GOLDIE_UPPER] = await Promise.all(['goldie_legs', 'goldie_upper'].map(async (n) =>
   (await fetch(new URL(`../assets/sprites/${n}.json`, import.meta.url))).json()));
 export const [stationT, stationN] = await Promise.all([loadTex('textures/station_atlas'), loadTex('textures/station_atlas_n')]);
-export const TREE_KINDS = ['spruce', 'fir', 'aspen', 'snowghost', 'pole', 'sign', 'gate_red', 'gate_blue', 'outcrop'];
+export const TREE_KINDS = ['spruce', 'fir', 'aspen', 'snowghost', 'pole', 'sign', 'gate_red', 'gate_blue', 'outcrop',
+  // tree variants (2027-01-01, tools/textures/tree_sprites.py): each conifer shape bare and snowy; the thin bare trees last
+  ...['spruce_tall', 'spruce_broad', 'spruce_young', 'fir_spire', 'fir_full', 'fir_small'].flatMap((k) => [k + '_bare', k + '_snow']),
+  'oak', 'aspen_forked', 'aspen_young', 'snag'];
 const loadImg = (n) => new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = asset(n); });
 export const treeImgs = await Promise.all(TREE_KINDS.flatMap((k) => [k, k + '_n']).map((n) => loadImg(`sprites/${n}`)));
 // storm: the snow-plastered spruce replaces the spruce

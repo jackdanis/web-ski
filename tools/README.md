@@ -29,7 +29,7 @@ walked along the run edges); rerun it after the runs move, then `export.py`.
 
 The forest map's aspens come from `runs/aspen.py` (leaf color, October against July satellite photos). It rewrites the
 cover field in `source-data/runs/mountain-input.js` and `data/mountain.js`; run `trees.py`, `signs.py` and `export.py`
-after it. The aspen sprite is drawn by `textures/aspen_sprite.py`.
+after it. The aspen sprite is drawn by `textures/aspen_sprite.py`; the tree variants (spruce, fir, young trees, snag, oak brush, bare and snowy) by `textures/tree_sprites.py` from the refs in `references/trees/figma/` (shared folder).
 
 ## Goldie
 
