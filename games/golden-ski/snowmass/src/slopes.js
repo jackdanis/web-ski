@@ -33,8 +33,8 @@ const GONE = [[4080, 4200, -6180, -5900]];
 const CABIN_AREA = [1190, 1720, -4860, -4180];
 const VILLAGE = MAP.meta.village;                     // the boilerplate kit's village blocks stand within 450 m of it
 const INDUSTRIAL = [[-350.8, -2846.4], [-383.6, -2840.6], [-358.8, -2826.2], [-332.5, -2854.8], [-334.8, -2866.2], [-338, -2874.4]];
-// named buildings by their SPECIAL tag (announcer and UP4Pizza also take the uphill direction, below)
-const NAMED = { ullrhof: addUllrhof, elktop: addElkTopLodge, elkshed: addElkTopShed, base: addBase, sams: addSamsKnob, map: addMapStand, venga: addVenga, westin: addWestin, wing: addWestinWing, tan: addTanHotel,
+// named buildings by their SPECIAL tag (UP4Pizza also takes the uphill direction, below)
+const NAMED = { ullrhof: addUllrhof, announcer: addAnnouncer, elktop: addElkTopLodge, elkshed: addElkTopShed, base: addBase, sams: addSamsKnob, map: addMapStand, venga: addVenga, westin: addWestin, wing: addWestinWing, tan: addTanHotel,
   lizard: addLizardLodge, vxhut: (b) => { const t = SPECIAL.find((q) => q[2] === 'base'), dx = t[0] - b.x, dz = t[1] - b.z, n = Math.hypot(dx, dz); addVillageExpressHut(b, [dx / n, dz / n]); }, twocreeks: (b) => addTwoCreeks(b), checkin: (b) => addTwoCreeks(b, true) };
 // a stand-in block as the buildings take it: centre, yaw, size, ground low and high, and front, the side of the block
 // that faces the nearest run (+1 or -1 on local z if w >= l, else on local x)
@@ -290,7 +290,7 @@ if (RUN_DATA) {
       if (add) add(b);
       else {
         const g = sampleBase(x, z, { h: 0, gx: 0, gz: 0 }), n = Math.hypot(g.gx, g.gz) || 1;
-        (special[2] === 'announcer' ? addAnnouncer : addUp4Pizza)(b, [g.gx / n, g.gz / n]);
+        addUp4Pizza(b, [g.gx / n, g.gz / n]);
       }
       continue;
     }

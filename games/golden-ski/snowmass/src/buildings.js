@@ -271,20 +271,6 @@ function paneRow(P, M, { cx = 0, cz = 0, w, l }, face, y, h, pw, n, span, c = 0,
 }
 const FACES = ['f', 'b', 'l', 'r'];
 const shows = (g) => !g.userData.probes || !g.userData.probes.every(blocked);
-// shed roof block: width w across local x (low side at -x), length l along z, walls hLow and hHigh
-function shed(w, l, hLow, hHigh) {
-  const a = [-w / 2, 0], b = [w / 2, 0], c = [w / 2, hHigh], d = [-w / 2, hLow], pos = [];
-  const v = (p, z) => [p[0], p[1], z];
-  const quad = (p, q, r, s) => pos.push(...p, ...q, ...r, ...p, ...r, ...s);
-  quad(v(a, l / 2), v(b, l / 2), v(c, l / 2), v(d, l / 2));
-  quad(v(b, -l / 2), v(a, -l / 2), v(d, -l / 2), v(c, -l / 2));
-  quad(v(b, l / 2), v(b, -l / 2), v(c, -l / 2), v(c, l / 2));
-  quad(v(a, -l / 2), v(a, l / 2), v(d, l / 2), v(d, -l / 2));
-  quad(v(d, l / 2), v(c, l / 2), v(c, -l / 2), v(d, -l / 2));
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  return g;
-}
 // turn the block so its long side runs along local x and its run side is +z
 function frameOf({ x, z, yaw, w, l, front }) {
   const long = w >= l, W = long ? w : l, L = long ? l : w;
@@ -716,30 +702,56 @@ export function addVillageExpressHut(b, toward) {
   bucket(STAND_INS, b.x, b.z, ...P);
 }
 
-// Race announcer stand (batch 5 pin 3, ref in references/buildings/scooper-base/announcer-stand.png): a small plain
-// brown box under a shed roof with beam ends at the eave; the side facing up the mountain, toward the flagged course,
-// is solid below and one continuous window across the top half. uphill: unit (x, z) up the slope.
-const AN_BROWN = [1.0, 0.82, 0.72], AN_ROOF = [1.35, 0.75, 0.6];
-export function addAnnouncer(b, uphill) {
-  const { x, z, w, l, bot, ground } = b, dy = ground - bot, S = Math.max(w, l), D = Math.min(w, l);
-  const yaw = Math.atan2(uphill[0], uphill[1]), M = placeM(x, bot, z, yaw);            // local +z faces up the mountain
-  const hi = dy + 5.2, lo = dy + 4.0;
-  const P = [
-    part(shed(D, S, lo, hi).applyMatrix4(new THREE.Matrix4().makeRotationY(-Math.PI / 2)), AN_BROWN, M, TILES.siding),   // high side up the mountain
-  ];
-  // roof slab falling away from the window, overhanging it 1 m, with three beam ends under the eave
-  const run = Math.hypot(D, hi - lo), ang = Math.atan2(hi - lo, D);
-  const slab = (t, col, lift) => part(BOX(S + 0.8, t, run + 1.6, 0, -t / 2, 0.4).applyMatrix4(new THREE.Matrix4().makeRotationX(-ang)).translate(0, (lo + hi) / 2 + lift, 0), col, M);
-  P.push(slab(0.3, AN_ROOF, 0.15), slab(0.12, SNOWCAP, 0.4));
-  for (const s of [-1, 0, 1]) P.push(part(BOX(0.3, 0.3, 1.0, s * (S / 2 - 0.6), hi - 0.45, D / 2 + 0.5), AN_BROWN, M, TILES.cedar));
-  // the window: the full width, from half height to just under the eave, with thin mullions
-  const wy = dy + 2.6, wh = hi - 0.5 - wy, zf = D / 2 + 0.05;
-  P.push(win(BOX(S - 0.4, wh, 0.08, 0, wy, zf), M));
-  for (let k = 1; k < 4; k++) P.push(part(BOX(0.12, wh, 0.12, -(S - 0.4) / 2 + k * (S - 0.4) / 4, wy, zf + 0.04), AN_BROWN, M));
-  P.push(part(BOX(S - 0.2, 0.18, 0.4, 0, wy - 0.18, zf + 0.12), AN_BROWN, M));                     // sill
-  P.push(part(BOX(1.0, 2.1, 0.08, 0, dy, -D / 2 - 0.04), DARK, M));                                  // door at the back
+// Scooper hut, the race hut at the foot of Scooper (Jack's Dec 2026 photos, gps/20261229_1158xx-1159xx; it replaces
+// the announcer stand built from the batch 5 ref): tan-brown vertical boards, a low gable roof in red-brown with rafter
+// tails and a deep snow load, a green door and a wide window on the eave side that faces north-west (local -z), and a
+// deep overhang over the north-east gable end (local +x) sheltering a ski rack and the red START and FINISH banners.
+const SC = { wall: [1.35, 1.5, 1.75], roof: [0.72, 0.3, 0.26], door: [0.16, 0.36, 0.28], step: [0.5, 0.5, 0.52], rack: [0.45, 0.4, 0.36] };
+function scooperBanners() {
+  const cv = document.createElement('canvas');
+  cv.width = 64; cv.height = 96;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#2f7a3c'; g.fillRect(0, 0, 64, 96);
+  g.fillStyle = '#e0b62c'; g.fillRect(2, 2, 60, 92);
+  g.fillStyle = '#c8202a'; g.fillRect(4, 4, 27, 88); g.fillRect(33, 4, 27, 88);
+  g.fillStyle = '#f4f1ea'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = 'bold 15px sans-serif';
+  [...'START'].forEach((ch, k) => g.fillText(ch, 17.5, 16 + k * 16));
+  [...'FINISH'].forEach((ch, k) => g.fillText(ch, 46.5, 13 + k * 14));
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+export function addAnnouncer(b) {
+  const { x, z, yaw, w: W, l: L, bot } = b, M = placeM(x, bot, z, yaw), dy = groundY(x, z) - bot, H = 2.5, OH = 0.8, DEEP = 1.7;
+  const pitch = 18 * Math.PI / 180, rise = L / 2 * Math.tan(pitch), top = dy + H, P = [], add = (g, c, tile = -1) => P.push(part(g, c, M, tile));
+  const rotY = new THREE.Matrix4().makeRotationY(Math.PI / 2);
+  add(BOX(W, top, L), SC.wall, TILES.siding);
+  add(gable(L, W, rise).applyMatrix4(rotY).translate(0, top, 0), SC.wall, TILES.siding);        // gable ends up to the roof
+  // roof: two slabs on the ridge along x, over the eaves by OH and over the north-east end by DEEP, snow on top
+  const run = (L / 2 + OH) / Math.cos(pitch), rl = W + OH + DEEP, rx = (DEEP - OH) / 2;
+  for (const s of [-1, 1]) {
+    const tilt = new THREE.Matrix4().makeRotationX(s * pitch);
+    const slab = (t, lift, inset, col, tile) => add(BOX(rl - inset, t, run - inset / 2, 0, lift, s * (run - inset / 2) / 2).applyMatrix4(tilt).translate(rx, top + rise, 0), col, tile);
+    slab(0.16, 0, 0, SC.roof, -1); slab(0.5, 0.16, 0.3, SNOWCAP, -1);
+    for (let k = 0; k <= 5; k++) add(BOX(0.1, 0.18, OH, -W / 2 - OH + 0.15 + (rl - 0.3) * k / 5, top - 0.22 - OH * Math.tan(pitch) / 2, s * (L / 2 + OH / 2)), SC.roof);   // rafter tails
+  }
+  // door with its step and the wide window on the north-west side
+  const zf = -L / 2, dx = W / 2 - 1.4;
+  add(BOX(0.95, 2.05, 0.08, dx, dy, zf - 0.04), SC.door);
+  P.push(win(BOX(0.5, 0.7, 0.06, dx, dy + 1.15, zf - 0.1), M, WIN, TILES.pane));
+  add(BOX(1.3, 0.16, 0.8, dx, dy - 0.02, zf - 0.4), SC.step);
+  for (const u of [1.1, 2.3]) P.push(win(BOX(1.15, 1.0, 0.08, -W / 2 + u, dy + 1.15, zf - 0.05), M, WIN, TILES.pane));
+  // ski rack under the deep overhang: two rails on posts
+  const kx = W / 2 + 0.55, gAt = (u, v) => { const q = new THREE.Vector3(u, 0, v).applyMatrix4(M); return groundY(q.x, q.z) - bot; };
+  const ry = gAt(kx, 1.3), by = gAt(kx, zf + 1.3);               // the snow under the rack and the banners
+  for (const v of [0.2, 2.4]) add(BOX(0.1, 1.3, 0.1, kx, ry, v), SC.rack);
+  for (const h of [0.6, 1.2]) add(BOX(0.5, 0.06, 2.5, kx, ry + h, 1.3), SC.rack);
   bucket(STAND_INS, x, z, ...P);
-  solidBox(x, z, yaw, S, D, bot, hi + 0.5, 'announcer stand');
+  // the START and FINISH banners leaning on that wall by the door's corner
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 2.4).rotateY(Math.PI / 2).applyMatrix4(new THREE.Matrix4().makeRotationZ(0.16))
+    .translate(W / 2 + 0.55, by + 1.15, zf + 1.3).applyMatrix4(M), new THREE.MeshBasicMaterial({ map: scooperBanners() }));
+  addRinged(sign, 0, 300);
+  solidBox(x, z, yaw, W, L, bot, top + rise + 0.6, 'announcer stand');
 }
 
 // Two Creeks base camp (batch 5 pin 13, refs in references/buildings/two-creeks/): two stand-ins drawn as one long
